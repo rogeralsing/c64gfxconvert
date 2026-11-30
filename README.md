@@ -3,7 +3,7 @@
 [Open the converter](https://rogeralsing.github.io/c64gfxconvert/)
 
 A browser-based Commodore 64 image converter with FLI, IFLI, MCI, AFLI, HIRES,
-Multicolor Bitmap, Charset, standalone Sprites and NUFLI modes, optional virtual colors, sprite
+Multicolor Bitmap, Charset, standalone Sprites, MUCSU-FLI Super and NUFLI modes, optional virtual colors, sprite
 overlays, and native exports. Image processing stays in your browser.
 
 <img src="assets/images/c64-studio-layers.png" alt="C64 Studio showing a layered FLI conversion and per-layer image settings" width="960">
@@ -70,6 +70,7 @@ horizontal interlace pattern at spacing 2.
 | **Charset · Hires + Multicolor** | 40 × 25 cells covering 320 × 200 pixels | Up to 256 unique patterns. Shared background and two shared multicolors; each cell chooses hires or multicolor with an individual foreground from colors 0–7. |
 | **Multicolor Sprites** | 12 × 21 double-width pixels per sprite | One shared background, two shared multicolors, and one individual color per sprite. Configurable grid, up to eight sprites. |
 | **Multicolor + Hires Sprites** | 24 × 21 display pixels per cell | A multicolor sprite beneath a hires sprite with its own color. Up to four cells, using eight hardware sprites. |
+| **MUCSU-FLI Super** | 320 × 200, square pixels | Two bitmap colors per 8 × 1 strip. Six X-expanded multicolor sprites under the bitmap cover 288 pixels of each line. |
 | **NUFLI** | 320 × 200, square pixels | A hires bitmap with 8 × 2 color cells and a sprite underlay for additional color choices. |
 
 Virtual colors are a separate layer setting: **Off**, **Lines**, or **Checkers**.
@@ -206,12 +207,25 @@ positions, hardware slots, and VIC enable/multicolor masks. Hires overlays occup
 lower-numbered slots so they appear in front. The ZIP does not include a player.
 Saved projects preserve the sprite grid and every chosen color.
 
+## MUCSU-FLI Super
+
+Select **MUCSU-FLI Super** to fit an AFLI bitmap over a six-sprite multicolor
+underlay. The sprite layer starts at x=24. Each sprite covers 48 pixels and
+selects from two shared colors, one individual color, and transparency. The
+converter chooses these colors once per picture. The bitmap sets foreground
+pixels at full resolution, and opaque sprite texels show through bitmap paper.
+
+The preview shows the composite and both fitted layers. **Save sprite ZIP**
+exports an AFLI image, a packed 2-bit sprite raster, and a manifest with colors,
+placement, and compositing order. The sprite raster stores three bytes per
+sprite per scanline for use by a separate raster player.
+
 ## Border sprites
 
 **Image → Border sprites** extends bitmap and charset pictures into the PAL
 borders. Enable **Vertical borders · top / bottom**, **Side borders · left / right**,
 or both. These settings belong to the whole image and are saved in projects.
-Standalone sprite, sprite overlay, NUFLI and PAFLI formats keep the settings but
+Standalone sprite, sprite overlay, MUCSU-FLI Super, NUFLI and PAFLI formats keep the settings but
 disable the borders.
 
 Each group has its own **Hires / Multicolor** mode and sprite color. Multicolor

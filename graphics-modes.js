@@ -12,6 +12,7 @@ const C64_GRAPHICS_MODES = Object.freeze([
   { id: 'hires-2color', label: 'Hires · 2 colors', format: 'hires', spriteOverlay: false, twoColor: true },
   { id: 'afli', label: 'AFLI', format: 'afli', spriteOverlay: false },
   { id: 'afli-sprites', label: 'AFLI + Sprites', format: 'afli', spriteOverlay: true },
+  { id: 'mucsu-fli', label: 'MUCSU-FLI Super', format: 'mucsu-fli', spriteOverlay: false, leftInset: 24 },
   { id: 'nufli', label: 'NUFLI', format: 'nufli', spriteOverlay: false },
   { id: 'pafli', label: 'PAFLI', format: 'pafli', spriteOverlay: false, leftInset: 28 }
 ].map(preset => {

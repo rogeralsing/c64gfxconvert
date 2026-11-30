@@ -507,12 +507,14 @@
   <script src="./sprite-grid.js?v=1"></script>
   <script src="./charset.js?v=perceptual-reuse"></script>
   <script src="./afli-sprite-export.js?v=shared-layered-zip"></script>
+  <script src="./mucsu-fli.js?v=1"></script>
+  <script src="./mucsu-fli-export.js?v=1"></script>
   <script src="./border-sprites.js?v=normal-placement"></script>
   <script src="./border-sprite-export.js?v=normal-placement"></script>
   <script src="./fli-sprite-export.js?v=multicolor-layers"></script>
   <script src="./sprite-grid-export.js?v=1"></script>
   <script src="./charset-export.js?v=similarity"></script>
-  <script src="./graphics-modes.js?v=charset"></script>
+  <script src="./graphics-modes.js?v=mucsu-fli"></script>
   <script src="./two-color.js?v=1"></script>
   <script src="./two-color-export.js?v=1"></script>
   <script src="./multicolor-export.js?v=1"></script>
@@ -1150,7 +1152,7 @@
     }
 
     function supportsBorderSprites() {
-      return !isStandaloneSpriteMode() && !isSpriteMode() && !isNufliMode() && !isPafliMode();
+      return !isStandaloneSpriteMode() && !hasFittedBitmapAndSprites() && !isNufliMode() && !isPafliMode();
     }
 
     function currentBorderLayout() {
@@ -1300,6 +1302,10 @@
       return currentGraphicsMode().format === 'nufli';
     }
 
+    function isMucsuFliMode() {
+      return currentGraphicsMode().format === 'mucsu-fli';
+    }
+
     function isPafliMode() {
       return currentGraphicsMode().format === 'pafli';
     }
@@ -1318,6 +1324,10 @@
 
     function isSpriteMode() {
       return currentGraphicsMode().spriteOverlay;
+    }
+
+    function hasFittedBitmapAndSprites() {
+      return isSpriteMode() || isMucsuFliMode();
     }
 
     function renderImageLayer(layer) {
@@ -1802,6 +1812,12 @@
       return fliResult;
     }
 
+    function ensureMucsuFliResult() {
+      if (!palettePixels) return null;
+      if (!fliResult) fliResult = optimizeMucsuFliImage(getRestrictedTarget(), C64_PALETTE, C64_BRIGHTNESS_BANDS);
+      return fliResult;
+    }
+
     function ensureTwoColorResult() {
       return { pixels: getRestrictedTarget(), colorIndices: twoColorIndices };
     }
@@ -1855,8 +1871,8 @@
       twoColorSave.disabled = !isTwoColorMode() || !palettePixels || preview.getAttribute('aria-busy') === 'true';
       multicolorSave.hidden = !isMulticolorBitmapMode();
       multicolorSave.disabled = !isMulticolorBitmapMode() || !palettePixels || preview.getAttribute('aria-busy') === 'true';
-      spriteLayersSave.hidden = !isSpriteMode();
-      spriteLayersSave.disabled = !isSpriteMode() || !palettePixels ||
+      spriteLayersSave.hidden = !hasFittedBitmapAndSprites();
+      spriteLayersSave.disabled = !hasFittedBitmapAndSprites() || !palettePixels ||
         preview.getAttribute('aria-busy') === 'true';
       for (const button of [nufliSave, nufliPrgSave]) {
         button.hidden = !isNufliMode();
@@ -1976,10 +1992,11 @@
       spriteLayersSave.disabled = true;
       let objectUrl;
       try {
-        const result = ensureSpriteResult();
-        const data = isFliSpriteMode()
-          ? encodeFliSpriteLayers(result, C64_PALETTE, backgroundColorIndex)
-          : encodeAfliSpriteLayers(result, C64_PALETTE);
+        const mucsuFli = isMucsuFliMode();
+        const result = mucsuFli ? ensureMucsuFliResult() : ensureSpriteResult();
+        const data = mucsuFli ? encodeMucsuFliLayers(result, C64_PALETTE)
+          : isFliSpriteMode() ? encodeFliSpriteLayers(result, C64_PALETTE, backgroundColorIndex)
+            : encodeAfliSpriteLayers(result, C64_PALETTE);
         const basename = imageName.replace(/\.[^.]*$/, '').normalize('NFKD')
           .replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9_-]+/g, '-')
           .replace(/^-+|-+$/g, '').slice(0, 32) || 'image';
@@ -1991,7 +2008,8 @@
         document.body.append(link);
         link.click();
         link.remove();
-        announcement.textContent = `Saved ${isFliSpriteMode() ? 'FLI' : 'AFLI'} and sprite layers as ${filename}.`;
+        const format = mucsuFli ? 'MUCSU-FLI Super' : isFliSpriteMode() ? 'FLI' : 'AFLI';
+        announcement.textContent = `Saved ${format} and sprite layers as ${filename}.`;
       } catch (cause) {
         error.textContent = `Could not save layers: ${cause.message}`;
         error.hidden = false;
@@ -2073,6 +2091,7 @@
       const hires = mode.format === 'hires';
       const twoColor = isTwoColorMode();
       const afli = isAfliMode();
+      const mucsuFli = isMucsuFliMode();
       const nufli = isNufliMode();
       const pafli = isPafliMode();
       const name = mode.label;
@@ -2082,7 +2101,7 @@
       const virtualImagePalette = !twoColor && singleSettings && singleSettings.values['virtual-colors'] !== 'off';
       const paletteDescription = twoColor ? '2 image colors' : visibleLayers.length > 1 ? 'Per-layer palettes' : virtualImagePalette
         ? `${IFLI_VIRTUAL_PALETTE.filter(color => !singleSettings.palette.excludedIndices.includes(color.index)).length} virtual colors` : '16 C64 colors';
-      const widePixels = restricted && !directColorFit && !hires && !afli && !nufli && !pafli;
+      const widePixels = restricted && !directColorFit && !hires && !afli && !mucsuFli && !nufli && !pafli;
       const resolution = standaloneSprites ? `${display.width} × ${display.height}` : !restricted || usesFullResolutionSource() ? '320 × 200' : '160 × 200';
       const leftInset = getC64ImageLeftInset(graphicsMode);
       const imageWidth = (320 - leftInset) / (!restricted || usesFullResolutionSource() || spriteMode ? 1 : 2);
@@ -2098,7 +2117,7 @@
       document.getElementById('scanline-dither').disabled = twoColor;
       document.getElementById('scanline-dither').closest('.image-control').hidden = twoColor;
       document.getElementById('tab-palette').textContent = twoColor ? 'Two colors' : 'C64 Palette';
-      const backgroundAvailable = border.enabled || !(hires || afli || nufli || pafli);
+      const backgroundAvailable = border.enabled || !(hires || afli || mucsuFli || nufli || pafli);
       backgroundSettings.hidden = !backgroundAvailable;
       backgroundSettings.querySelector('fieldset').disabled = !backgroundAvailable;
       backgroundPicker.setEnabled(backgroundAvailable);
@@ -2122,7 +2141,7 @@
       if (leftInset) document.getElementById('canvas-resolution').textContent += pafli ? ' · 28 pixels reserved on the left' : ` · ${leftInset / 8} columns reserved on the left`;
       if (border.enabled) document.getElementById('canvas-resolution').textContent += ` · ${display.width} × ${display.height} with borders`;
       document.getElementById('color-mode').textContent = restricted ? (standaloneSprites
-        ? `4 colors per sprite${mode.hiresOverlay ? ' + hires overlay' : ''}` : charset ? '256 patterns · mixed hires / multicolor' : twoColor ? '2 colors for the whole image' : pafli ? '2 colors per 8 × 1 · 2 phases' : nufli ? '8 × 2 bitmap + underlays' : fliSprites ? 'FLI + sprite' : spriteMode ? '2 colors + sprite' : isMciMode() ? '4 colors per tile · 2 frames' : multicolorInterlace ? `${name} · 2 frames` : bitmap ? '4 colors per tile' : hires ? '2 colors per tile' : afli ? '2 colors per tile row' : 'FLI restricted')
+        ? `4 colors per sprite${mode.hiresOverlay ? ' + hires overlay' : ''}` : charset ? '256 patterns · mixed hires / multicolor' : twoColor ? '2 colors for the whole image' : pafli ? '2 colors per 8 × 1 · 2 phases' : mucsuFli ? '8 × 1 bitmap + multicolor underlay' : nufli ? '8 × 2 bitmap + underlays' : fliSprites ? 'FLI + sprite' : spriteMode ? '2 colors + sprite' : isMciMode() ? '4 colors per tile · 2 frames' : multicolorInterlace ? `${name} · 2 frames` : bitmap ? '4 colors per tile' : hires ? '2 colors per tile' : afli ? '2 colors per tile row' : 'FLI restricted')
         : activeMode === 'palette' ? paletteDescription : 'Unrestricted';
       const footerMode = restricted ? `${name.toUpperCase()}${isAlternatingMode() ? ifliBlend.checked ? ' · 50/50 BLEND' : ' · ALTERNATING DISPLAY FRAMES' : ''}`
         : activeMode === 'palette' ? (twoColor ? 'TWO-COLOR HIRES' : visibleLayers.length > 1 ? 'LAYER PALETTES'
@@ -2141,7 +2160,7 @@
       const wasVisible = !ifliFrameViews.hidden;
       ifliFrameViews.hidden = !visible;
       previewPanel.classList.toggle('ifli-details-visible', visible ||
-        ((isSpriteMode() || isCharsetMode() || (isStandaloneSpriteMode() && currentGraphicsMode().hiresOverlay)) && activeMode === 'restricted' && Boolean(fliResult)));
+        ((hasFittedBitmapAndSprites() || isCharsetMode() || (isStandaloneSpriteMode() && currentGraphicsMode().hiresOverlay)) && activeMode === 'restricted' && Boolean(fliResult)));
       if (wasVisible !== visible) previewPanel.scrollTop = 0;
       const border = visible ? ensureBorderSpriteResult() : null;
       if (!visible || (ifliFrameViewsResult === ifliResult && ifliFrameViewsBorderResult === border)) return;
@@ -2193,30 +2212,33 @@
 
     function renderSpriteLayerViews() {
       const standalone = isStandaloneSpriteMode() && currentGraphicsMode().hiresOverlay;
-      const visible = (isSpriteMode() || standalone) && activeMode === 'restricted' && Boolean(fliResult);
+      const mucsuFli = isMucsuFliMode();
+      const visible = (hasFittedBitmapAndSprites() || standalone) && activeMode === 'restricted' && Boolean(fliResult);
       const wasVisible = !spriteLayerViews.hidden;
       spriteLayerViews.hidden = !visible;
       if (wasVisible !== visible) previewPanel.scrollTop = 0;
       if (!visible || spriteLayerViewsResult === fliResult) return;
       const type = standalone ? 'Multicolor sprites' : isFliSpriteMode() ? 'FLI' : 'AFLI';
-      const underlay = standalone ? fliResult.multicolorPixels : (isFliSpriteMode() ? fliResult.fli : fliResult.afli).pixels;
-      const overlay = standalone ? fliResult.overlayPixels : fliResult.spritePixels;
-      spriteUnderlayCanvas.width = underlay.width;
-      spriteUnderlayCanvas.height = underlay.height;
-      spriteUnderlayCanvas.getContext('2d').putImageData(underlay, 0, 0);
-      spriteLayerCanvas.width = overlay.width;
-      spriteLayerCanvas.height = overlay.height;
-      spriteLayerCanvas.getContext('2d').putImageData(overlay, 0, 0);
+      const bitmapPixels = standalone ? fliResult.multicolorPixels : (isFliSpriteMode() ? fliResult.fli : fliResult.afli).pixels;
+      const spritePixels = mucsuFli ? fliResult.underlayPixels : standalone ? fliResult.overlayPixels : fliResult.spritePixels;
+      spriteUnderlayCanvas.width = bitmapPixels.width;
+      spriteUnderlayCanvas.height = bitmapPixels.height;
+      spriteUnderlayCanvas.getContext('2d').putImageData(bitmapPixels, 0, 0);
+      spriteLayerCanvas.width = spritePixels.width;
+      spriteLayerCanvas.height = spritePixels.height;
+      spriteLayerCanvas.getContext('2d').putImageData(spritePixels, 0, 0);
       for (const target of [spriteUnderlayCanvas, spriteLayerCanvas]) {
-        target.style.aspectRatio = standalone ? `${underlay.width} / ${underlay.height}` : '';
+        target.style.aspectRatio = standalone ? `${bitmapPixels.width} / ${bitmapPixels.height}` : '';
       }
       document.getElementById('sprite-layer-heading').textContent = `${type} and sprite layers`;
       document.getElementById('sprite-underlay-name').textContent = `${type} image`;
-      document.getElementById('sprite-underlay-resolution').textContent = `${underlay.width} × ${underlay.height}`;
-      spriteUnderlayCanvas.setAttribute('aria-label', `${imageName}, fitted ${type} image beneath the sprite layer`);
-      spriteLayerCanvas.setAttribute('aria-label', standalone ? `${imageName}, hires sprite overlay with transparent holes`
+      document.getElementById('sprite-underlay-resolution').textContent = `${bitmapPixels.width} × ${bitmapPixels.height}`;
+      spriteUnderlayCanvas.setAttribute('aria-label', mucsuFli ? `${imageName}, fitted AFLI bitmap above the sprite underlay`
+        : `${imageName}, fitted ${type} image beneath the sprite layer`);
+      spriteLayerCanvas.setAttribute('aria-label', mucsuFli ? `${imageName}, multicolor sprite underlay`
+        : standalone ? `${imageName}, hires sprite overlay with transparent holes`
         : `${imageName}, ${C64_PALETTE[fliResult.spriteColorIndex].name} sprite layer with transparent holes`);
-      document.getElementById('sprite-pixel-count').textContent = standalone
+      document.getElementById('sprite-pixel-count').textContent = mucsuFli ? '6 multicolor sprites' : standalone
         ? `${spriteGridControls.getState().columns * spriteGridControls.getState().rows} hires sprites` : `${fliResult.spritePixelCount.toLocaleString()} pixels`;
       spriteLayerViewsResult = fliResult;
     }
@@ -2262,6 +2284,8 @@
           ensureSpriteResult();
         } else if (isAfliMode()) {
           ensureAfliResult();
+        } else if (isMucsuFliMode()) {
+          ensureMucsuFliResult();
         } else if (isNufliMode()) {
           ensureNufliResult();
         } else if (isMulticolorBitmapMode()) {
