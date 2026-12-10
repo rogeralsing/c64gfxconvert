@@ -355,6 +355,9 @@ independently.
 - Click **New**, then **Choose image**, to add a source image to a new layer.
 - Layers paint from bottom to top. Use the arrows to change their order.
 - Click an eye to hide or show a layer without deleting it.
+- Use **Opacity** to blend the selected layer's source image with the source
+  images below it. The upper layer's dithering and virtual colors apply in
+  the overlap. At 0%, the lower layers show through with their own settings.
 - Use **Duplicate** to start from an existing layer, or **Delete** to remove one.
 - Double-click a selected layer name, or press **F2**, to rename it.
 - Drag the preview to move the selected layer, or use **Scale**, **Position X**,

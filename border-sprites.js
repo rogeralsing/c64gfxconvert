@@ -38,6 +38,31 @@ function getC64BorderLayout(value) {
     left, right: left, top, bottom };
 }
 
+/** Restore disjoint physical coverage after sampling it on the wider sprite grid. */
+function combineC64BorderSpriteSamples(layers, field, width, height) {
+  const result = new ImageData(width, height);
+  for (let pixel = 0; pixel < width * height; pixel += 1) {
+    const offset = pixel * 4;
+    let alpha = 0;
+    const linear = [0, 0, 0];
+    for (const layer of layers) {
+      const coverage = layer.coverageByPixel[pixel];
+      if (!coverage) continue;
+      const data = layer[field].data;
+      for (let channel = 0; channel < 3; channel += 1) {
+        linear[channel] += srgbToLinear(data[offset + channel]) * coverage;
+      }
+      alpha += coverage;
+    }
+    if (!alpha) continue;
+    for (let channel = 0; channel < 3; channel += 1) {
+      result.data[offset + channel] = linearToSrgb(linear[channel] / alpha);
+    }
+    result.data[offset + 3] = alpha * 255;
+  }
+  return result;
+}
+
 /** Sample one native sprite region through the document's existing virtual mapper. */
 function prepareC64BorderSpriteRegion(source, palette, config, layout, offsetX, group, indices, cellWidth, virtualOptions, alignment = 0) {
   const { width, height, coreX, coreY } = layout;
@@ -53,9 +78,11 @@ function prepareC64BorderSpriteRegion(source, palette, config, layout, offsetX, 
     width: vertical ? width : 24, height: group === 'top' ? layout.top : group === 'bottom' ? layout.bottom : 200 };
   const originX = Math.floor((left - coreX) / cellWidth);
   const originY = Math.floor((top - coreY) / stepY);
+  const disjointLayerCoverage = virtualOptions.disjointLayerCoverage && virtualLayers.length > 1;
   let mappedAny = false;
   const layers = virtualLayers.map(layer => {
     const sampled = new ImageData(gridWidth, gridHeight);
+    const coverageByPixel = disjointLayerCoverage ? new Float64Array(gridWidth * gridHeight) : null;
     for (let y = 0; y < gridHeight; y += 1) {
       for (let x = 0; x < gridWidth; x += 1) {
         const x0 = Math.max(0, clip.x, left + x * cellWidth);
@@ -76,11 +103,14 @@ function prepareC64BorderSpriteRegion(source, palette, config, layout, offsetX, 
           }
         }
         if (alpha > 0) {
-          const offset = (y * gridWidth + x) * 4;
+          const pixel = y * gridWidth + x;
+          const offset = pixel * 4;
           for (let channel = 0; channel < 3; channel += 1) {
             sampled.data[offset + channel] = linearToSrgb(linear[channel] / alpha);
           }
-          sampled.data[offset + 3] = 255 * alpha / count;
+          const sampleAlpha = 255 * alpha / count;
+          if (coverageByPixel) coverageByPixel[pixel] = alpha / count;
+          sampled.data[offset + 3] = coverageByPixel ? Math.max(1, sampleAlpha) : sampleAlpha;
         }
       }
     }
@@ -91,11 +121,14 @@ function prepareC64BorderSpriteRegion(source, palette, config, layout, offsetX, 
       allowedColorIndices: indices, originX, originY
     });
     mappedAny ||= mapped !== null;
-    return { target: mapped?.target ?? sampled, palette: mapped?.mapping.pixels ?? sampled };
+    return { target: mapped?.target ?? sampled, palette: mapped?.mapping.pixels ?? sampled, coverageByPixel };
   });
+  const compose = field => disjointLayerCoverage
+    ? combineC64BorderSpriteSamples(layers, field, gridWidth, gridHeight)
+    : compositeC64LayerPixels(layers.map(layer => layer[field]), gridWidth, gridHeight);
   const prepared = mappedAny ? {
-    pixels: compositeC64LayerPixels(layers.map(layer => layer.target), gridWidth, gridHeight),
-    palette: compositeC64LayerPixels(layers.map(layer => layer.palette), gridWidth, gridHeight),
+    pixels: compose('target'),
+    palette: compose('palette'),
     left, top, cellWidth, stepY
   } : null;
   return prepared;

@@ -339,3 +339,31 @@ test('per-layer virtual patterns compose with alpha and follow each shifted MCI 
   for (const frame of result.frames) assert.deepEqual(frame.pixels.data, decode(frame).data);
   assert.equal(result.frames[1].sprites[0].x, result.frames[0].sprites[0].x + 1);
 });
+
+test('disjoint layer coverage contributes its physical share to a multicolor border cell', () => {
+  const { config, options } = virtualFixture('computed', 'lines');
+  config.vertical.enabled = false;
+  config.sides.mode = 'multicolor';
+  config.sides.colorIndex = 1;
+  config.multicolorIndices = [0, 1];
+  const image = source(config, [0, 0, 0, 0]);
+  const { width, height } = image;
+  const layers = [0, 1].map((index, x) => {
+    const layer = new ImageData(width, height);
+    setPixel(layer, x, 0, palette[index].rgb);
+    setPixel(image, x, 0, palette[index].rgb);
+    const partial = [...palette[index].rgb, index === 0 ? 255 : 127];
+    setPixel(layer, x, 1, partial);
+    setPixel(image, x, 1, partial);
+    const excludedIndices = options.virtualPalette.filter(color =>
+      !color.colorIndices.every(component => component === index)).map(color => color.index);
+    return { ...options.layers[0], source: layer,
+      paletteSettings: { ...options.layers[0].paletteSettings, excludedIndices } };
+  });
+
+  const result = virtualRuntime.convertC64BorderSprites(image, palette, config, 0, false,
+    { ...options, layers, disjointLayerCoverage: true });
+  // Half black and half white in linear light encode to 188 in sRGB.
+  for (const x of [0, 1]) assert.deepEqual(pixel(result.palettePixels, x, 0), [188, 188, 188, 255]);
+  assert.deepEqual(pixel(result.palettePixels, 0, 1), [156, 156, 156, 191]);
+});

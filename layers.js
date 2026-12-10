@@ -6,7 +6,7 @@ function createC64LayerStack(defaultSettings) {
   const copy = settings => structuredClone(settings);
   const active = () => layers.find(layer => layer.id === selectedId);
   function create({ type = 'image', name, autoName = !name, image = null, fileName = '', sourceDataUrl = '',
-    visible = true, settings = defaultSettings, markers } = {}) {
+    visible = true, opacity = 1, settings = defaultSettings, markers } = {}) {
     if (!['image', 'tile-markers'].includes(type)) throw new Error('Unknown layer type.');
     const tileMarkers = type === 'tile-markers';
     return {
@@ -14,7 +14,7 @@ function createC64LayerStack(defaultSettings) {
       image: tileMarkers ? null : image, fileName: tileMarkers ? '' : fileName,
       sourceDataUrl: tileMarkers ? '' : sourceDataUrl, visible,
       settings: tileMarkers ? null : copy(settings),
-      ...(tileMarkers ? { markers: copy(markers ?? { color: '#ffcc00', tiles: Array(1000).fill(0) }) } : {}),
+      ...(tileMarkers ? { markers: copy(markers ?? { color: '#ffcc00', tiles: Array(1000).fill(0) }) } : { opacity }),
       cache: null, loadRequest: 0
     };
   }
@@ -37,7 +37,7 @@ function createC64LayerStack(defaultSettings) {
     duplicate() {
       const layer = active();
       const result = add({ type: layer.type, name: `${layer.name} copy`, image: layer.image,
-        fileName: layer.fileName, sourceDataUrl: layer.sourceDataUrl, settings: layer.settings,
+        fileName: layer.fileName, sourceDataUrl: layer.sourceDataUrl, settings: layer.settings, opacity: layer.opacity,
         markers: layer.markers });
       result.visible = layer.visible;
       return result;
@@ -77,32 +77,92 @@ function createC64LayerStack(defaultSettings) {
   };
 }
 
-/** Straight-alpha source-over composition; inputs and hidden RGB are preserved for a single layer. */
-function compositeC64LayerPixels(images, width, height) {
+function blendC64SourcePixel(destination, foreground, background, offset, alpha) {
+  const below = (background?.[offset + 3] ?? 0) / 255 * (1 - alpha);
+  const combined = alpha + below;
+  for (let channel = 0; channel < 3; channel += 1) {
+    destination[offset + channel] = (foreground[offset + channel] * alpha +
+      (background?.[offset + channel] ?? 0) * below) / combined;
+  }
+  destination[offset + 3] = combined * 255;
+}
+
+/**
+ * Resolve each layer's covered pixels against the unquantized backdrop.
+ * The layer keeps its footprint, but each covered pixel carries the whole visible blend.
+ */
+function blendC64LayerSources(layers) {
+  let backdrop = null;
+  const sources = layers.map(({ source, opacity }, index) => {
+    if (opacity === 0) return new ImageData(source.width, source.height);
+    let resolved = source;
+    if (backdrop || opacity !== 1) {
+      for (let offset = 0; offset < source.data.length; offset += 4) {
+        const coverage = source.data[offset + 3];
+        if (!coverage || (opacity === 1 && (coverage === 255 || !backdrop.data[offset + 3]))) continue;
+        if (resolved === source) {
+          resolved = new ImageData(new Uint8ClampedArray(source.data), source.width, source.height);
+        }
+        blendC64SourcePixel(resolved.data, source.data, backdrop?.data, offset, coverage / 255 * opacity);
+      }
+    }
+    if (index < layers.length - 1) {
+      if (!backdrop) backdrop = new ImageData(new Uint8ClampedArray(resolved.data), source.width, source.height);
+      else paintC64LayerPixels(backdrop, resolved, true);
+    }
+    return resolved;
+  });
+  return sources;
+}
+
+function paintC64LayerPixels(result, image, replace) {
+  const { data } = image;
+  const destination = result.data;
+  for (let offset = 0; offset < data.length; offset += 4) {
+    const alpha = data[offset + 3];
+    if (!alpha) continue;
+    if (replace || alpha === 255) {
+      destination[offset] = data[offset];
+      destination[offset + 1] = data[offset + 1];
+      destination[offset + 2] = data[offset + 2];
+      destination[offset + 3] = alpha;
+    } else {
+      blendC64SourcePixel(destination, data, destination, offset, alpha / 255);
+    }
+  }
+}
+
+/** Compose raw RGBA or place already blended materialized pixels. */
+function compositeC64LayerPixels(images, width, height, { replace = false } = {}) {
   if (!Number.isInteger(width) || width <= 0 || !Number.isInteger(height) || height <= 0 ||
       images.some(image => image.width !== width || image.height !== height || image.data?.length !== width * height * 4)) {
     throw new Error('Layer images must have matching positive dimensions.');
   }
   if (images.length === 1) return new ImageData(new Uint8ClampedArray(images[0].data), width, height);
   const result = new ImageData(width, height);
-  for (const image of images) {
-    for (let offset = 0; offset < image.data.length; offset += 4) {
-      const alpha = image.data[offset + 3] / 255;
-      if (alpha === 0) continue;
-      if (alpha === 1) {
-        result.data.set(image.data.subarray(offset, offset + 4), offset);
-        continue;
+  for (const image of images) paintC64LayerPixels(result, image, replace);
+  return result;
+}
+
+/** Hide already covered pixels before resampling the border layers on the sprite grid. */
+function maskC64CoveredLayerPixels(images) {
+  const covered = new Uint8Array(images[0].width * images[0].height);
+  const masked = images.slice();
+  for (let index = images.length - 1; index >= 0; index -= 1) {
+    const image = images[index];
+    for (let pixel = 0; pixel < covered.length; pixel += 1) {
+      const alpha = pixel * 4 + 3;
+      if (!image.data[alpha]) continue;
+      if (covered[pixel]) {
+        if (masked[index] === image) {
+          masked[index] = new ImageData(new Uint8ClampedArray(image.data), image.width, image.height);
+        }
+        masked[index].data[alpha] = 0;
       }
-      const below = result.data[offset + 3] / 255;
-      const combined = alpha + below * (1 - alpha);
-      for (let channel = 0; channel < 3; channel += 1) {
-        result.data[offset + channel] = (image.data[offset + channel] * alpha +
-          result.data[offset + channel] * below * (1 - alpha)) / combined;
-      }
-      result.data[offset + 3] = combined * 255;
+      covered[pixel] = 1;
     }
   }
-  return result;
+  return masked;
 }
 
 /** Compose dither strength with the same visible-layer coverage as source colors. */
@@ -128,11 +188,10 @@ function compositeC64LayerDither(images, strengths, width, height) {
   return result;
 }
 
-/** A foreground bitmap occludes sprites belonging to lower image layers too. */
+/** A materialized foreground pixel owns the sprite decision for that pixel too. */
 function compositeC64LayerSprites(layers, colorIndex, rgb) {
   const spriteMask = new Uint8Array(64000);
   const spritePixels = new ImageData(320, 200);
-  const thresholds = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
   for (const { source, mask } of layers) {
     if (source.width !== 320 || source.height !== 200 || source.data.length !== 256000 || mask.length !== 64000) {
       throw new Error('Sprite image layers require 320 × 200 source pixels and matching masks.');
@@ -142,10 +201,7 @@ function compositeC64LayerSprites(layers, colorIndex, rgb) {
       continue;
     }
     for (let pixel = 0; pixel < 64000; pixel += 1) {
-      const alpha = source.data[pixel * 4 + 3] / 255;
-      const x = pixel % 320;
-      const y = Math.floor(pixel / 320);
-      if (alpha > (thresholds[y % 4][x % 4] + 0.5) / 16) spriteMask[pixel] = mask[pixel];
+      if (source.data[pixel * 4 + 3]) spriteMask[pixel] = mask[pixel];
     }
   }
   let spritePixelCount = 0;

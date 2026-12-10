@@ -7,7 +7,7 @@
   <meta name="description" content="A local image editing workspace for C64 graphics, palettes, and native exports.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%225%22%20fill%3D%22%23112a3c%22%2F%3E%3Ctext%20x%3D%2216%22%20y%3D%2223%22%20text-anchor%3D%22middle%22%20font-family%3D%22monospace%22%20font-size%3D%2223%22%20fill%3D%22%2377c6ff%22%3E64%3C%2Ftext%3E%3C%2Fsvg%3E">
   <title>C64 Studio — Image workspace</title>
-  <link rel="stylesheet" href="./editor.css?v=talent-shadow-patterns">
+  <link rel="stylesheet" href="./editor.css?v=layer-opacity">
 </head>
 <body>
   <svg class="sr-only" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -299,6 +299,11 @@
           </details>
           <details id="layer-settings" class="inspector-panel layer-panel" open>
             <summary><h2>Layers</h2><span id="layer-count" class="virtual-palette-count">1</span></summary>
+            <div class="control-label layer-opacity">
+              <label for="layer-opacity">Opacity</label>
+              <input id="layer-opacity" class="image-slider" type="range" min="0" max="100" step="1" value="100">
+              <output for="layer-opacity">100%</output>
+            </div>
             <div id="layer-list" class="layer-list" role="list" aria-label="Layers"></div>
             <div class="layer-actions" role="toolbar" aria-label="Layer actions">
               <button type="button" data-layer-action="add" title="New layer" aria-label="New layer"><svg aria-hidden="true"><use href="#icon-plus"/></svg><span>New</span></button>
@@ -509,7 +514,7 @@
   <script src="./afli-sprite-export.js?v=shared-layered-zip"></script>
   <script src="./mucsu-fli.js?v=1"></script>
   <script src="./mucsu-fli-export.js?v=1"></script>
-  <script src="./border-sprites.js?v=normal-placement"></script>
+  <script src="./border-sprites.js?v=layer-opacity"></script>
   <script src="./border-sprite-export.js?v=normal-placement"></script>
   <script src="./fli-sprite-export.js?v=multicolor-layers"></script>
   <script src="./sprite-grid-export.js?v=1"></script>
@@ -527,10 +532,10 @@
   <script src="./border-sprite-controls.js?v=normal-placement"></script>
   <script src="./sprite-grid-controls.js?v=palette-switch"></script>
   <script src="./charset-controls.js?v=palette-switch"></script>
-  <script src="./layers.js?v=tile-markers"></script>
-  <script src="./layer-panel.js?v=tile-markers"></script>
+  <script src="./layers.js?v=layer-opacity"></script>
+  <script src="./layer-panel.js?v=layer-opacity"></script>
   <script src="./tile-markers.js?v=border-sprites"></script>
-  <script src="./project.js?v=talent-pink-patterns"></script>
+  <script src="./project.js?v=layer-opacity"></script>
   <script>
     const paletteState = createC64PaletteState('peptoette-a', 'talent');
     const C64_PALETTE = paletteState.palette;
@@ -636,9 +641,10 @@
     let sourcePan = null;
     let unrestrictedPixels = null;
     let spriteSourcePixels = null;
+    let spriteRenderLayers = [];
     let borderSourcePixels = null;
     let borderPalettePixels = null;
-    let borderRenderLayers = [];
+    let borderLayerOptions = { layers: [], disjointLayerCoverage: false };
     let borderSpriteResult = null;
     let borderColorPlan = null;
     let borderColorWorker = null;
@@ -753,6 +759,12 @@
       root: document.getElementById('layer-settings'), stack: layerStack,
       onSelect: selectImageLayer,
       onAction: changeImageLayers,
+      onOpacityChange(id, opacity) {
+        const layer = layerStack.layers.find(layer => layer.id === id);
+        if (layer.opacity === opacity) return;
+        layer.opacity = opacity;
+        rebuildLayerComposite();
+      },
       onRename(id, name) {
         const layer = layerStack.layers.find(layer => layer.id === id);
         layer.name = name;
@@ -935,7 +947,7 @@
           activeLayer: layerStack.layers.indexOf(layerStack.active()),
           layers: layerStack.layers.map(layer => ({
             name: layer.name, autoName: layer.autoName, visible: layer.visible, settings: layer.settings,
-            ...(layer.type === 'tile-markers' ? { type: layer.type, markers: layer.markers } : {}),
+            ...(layer.type === 'tile-markers' ? { type: layer.type, markers: layer.markers } : { opacity: layer.opacity }),
             source: layer.image ? { fileName: layer.fileName, dataUrl: layer.sourceDataUrl } : null
           }))
         });
@@ -1039,7 +1051,7 @@
       updateToneControls(false);
       updateHueSaturationControls(false);
       updatePatternLabels();
-      levelsControls.setSource(renderImageLayer(layer)?.histogram || null);
+      levelsControls.setSource(renderImageLayerSource(layer)?.histogram || null);
       syncLayerInfo();
     }
 
@@ -1181,7 +1193,7 @@
 
     function borderColorOptions() {
       return { virtualPalette: IFLI_VIRTUAL_PALETTE, virtualColorMode: paletteState.virtualColorMode,
-        brightnessBands: C64_BRIGHTNESS_BANDS, layers: borderRenderLayers };
+        brightnessBands: C64_BRIGHTNESS_BANDS, ...borderLayerOptions };
     }
 
     function needsBorderOptimization(settings) {
@@ -1212,7 +1224,7 @@
           updateIfliSaveState();
         }
         try {
-          const worker = new Worker(new URL('./border-color-worker.js?v=talent-shadow-patterns', location.href));
+          const worker = new Worker(new URL('./border-color-worker.js?v=layer-opacity', location.href));
           borderColorWorker = worker;
           worker.onerror = event => {
             event.preventDefault();
@@ -1330,17 +1342,28 @@
       return isSpriteMode() || isMucsuFliMode();
     }
 
-    function renderImageLayer(layer) {
+    function getImageLayerCore(image, border) {
+      if (!border.enabled) return image;
+      const cropped = new ImageData(320, 200);
+      for (let y = 0; y < 200; y += 1) {
+        const offset = ((y + border.coreY) * image.width + border.coreX) * 4;
+        cropped.data.set(image.data.subarray(offset, offset + 320 * 4), y * 320 * 4);
+      }
+      return cropped;
+    }
+
+    function renderImageLayerSource(layer) {
       if (!layer.image) return null;
       const border = currentBorderLayout();
-      const layoutKey = `${border.width}x${border.height}`;
+      const display = currentDisplaySize();
+      const layoutKey = `${display.width}x${display.height}`;
       if (layer.cache?.format === graphicsMode && layer.cache.layoutKey === layoutKey) return layer.cache;
       const values = layer.settings.values;
       const placement = getC64ImagePlacement(layer.image.naturalWidth, layer.image.naturalHeight,
         border.enabled ? 'bitmap' : graphicsMode, {
         scale: values['source-scale'] / 100,
         offsetX: values['source-position-x'], offsetY: values['source-position-y']
-      }, currentDisplaySize());
+      }, display);
       const hiresCanvas = document.createElement('canvas');
       hiresCanvas.width = placement.canvasWidth;
       hiresCanvas.height = placement.canvasHeight;
@@ -1348,7 +1371,6 @@
       hiresContext.imageSmoothingEnabled = true;
       hiresContext.imageSmoothingQuality = 'high';
 
-      // Map the whole physical image before cropping or sampling hardware cells.
       hiresContext.save();
       applySourceCrop(hiresContext, placement, layer.settings.crop);
       hiresContext.drawImage(layer.image, placement.x, placement.y, placement.width, placement.height);
@@ -1358,38 +1380,40 @@
         leftInset, border.enabled ? 200 : placement.canvasHeight);
       const fullHires = hiresContext.getImageData(0, 0, placement.canvasWidth, placement.canvasHeight);
       const { pixels: modified, histogram } = adjustLayerSource(fullHires, layer, 2);
+      layer.cache = { format: graphicsMode, layoutKey, source: getImageLayerCore(modified, border),
+        fullSource: modified, histogram, rendered: null };
+      return layer.cache;
+    }
+
+    function materializeImageLayer(layer, source, border) {
+      const cache = layer.cache;
+      const canCache = source === cache.fullSource;
+      if (canCache && cache.rendered) return cache.rendered;
+      const values = layer.settings.values;
       const virtual = !isTwoColorMode()
-        ? mapC64VirtualColors(modified, {
+        ? mapC64VirtualColors(source, {
           virtualPalette: IFLI_VIRTUAL_PALETTE, virtualColorMode: paletteState.virtualColorMode,
           palette: C64_PALETTE, brightnessBands: C64_BRIGHTNESS_BANDS,
           paletteSettings: layer.settings.palette, pattern: values['virtual-colors'], dither: values.dither / 100,
           originX: -border.coreX, originY: -border.coreY
         }) : null;
       const mapping = virtual?.mapping || null;
-      const mapped = isTwoColorMode() ? convertTwoColorHires(modified, C64_PALETTE, twoColorIndices, values.dither / 100)
-        : mapping ? mapping.pixels : mapToC64Palette(modified, values.dither / 100);
+      const mapped = isTwoColorMode() ? convertTwoColorHires(source, C64_PALETTE, twoColorIndices, values.dither / 100)
+        : mapping ? mapping.pixels : mapToC64Palette(source, values.dither / 100);
       let target = virtual ? virtual.target : mapped;
       if (!isTwoColorMode() && values['scanline-dither']) {
         target = isMulticolorInterlaceMode() ? mergeIfliFrames(...splitIfliColumns(target).map(breakUpScanlines)) : breakUpScanlines(target);
       }
-      const core = image => {
-        if (!border.enabled) return image;
-        const cropped = new ImageData(320, 200);
-        for (let y = 0; y < 200; y += 1) {
-          const offset = ((y + border.coreY) * image.width + border.coreX) * 4;
-          cropped.data.set(image.data.subarray(offset, offset + 320 * 4), y * 320 * 4);
-        }
-        return cropped;
-      };
+      const core = image => getImageLayerCore(image, border);
       const coreTarget = core(target);
       let nativeTarget = usesFullResolutionSource() ? coreTarget : splitIfliColumns(coreTarget)[0];
       if (mapping && !usesFullResolutionSource()) {
         const pixels = splitIfliColumns(core(mapped))[0];
         const virtualIndices = new Uint8Array(pixels.width * pixels.height);
         for (let y = 0; y < pixels.height; y += 1) {
-          const source = (y + border.coreY) * mapped.width + border.coreX;
+          const sourceRow = (y + border.coreY) * mapped.width + border.coreX;
           for (let x = 0; x < pixels.width; x += 1) {
-            virtualIndices[y * pixels.width + x] = mapping.virtualIndices[source + x * 2];
+            virtualIndices[y * pixels.width + x] = mapping.virtualIndices[sourceRow + x * 2];
           }
         }
         // Resolve the retained virtual colors on the bitmap's logical grid.
@@ -1398,11 +1422,9 @@
           IFLI_VIRTUAL_PALETTE, C64_PALETTE, values['virtual-colors']);
         if (values['scanline-dither']) nativeTarget = breakUpScanlines(nativeTarget);
       }
-      layer.cache = { format: graphicsMode, layoutKey, source: core(modified), palette: core(mapped),
-        target: nativeTarget,
-        spriteSource: coreTarget, borderSource: border.enabled ? modified : null,
-        fullPalette: mapped, fullTarget: target, mapping, histogram };
-      return layer.cache;
+      const result = { target: nativeTarget, spriteSource: coreTarget, fullPalette: mapped };
+      if (canCache) cache.rendered = result;
+      return result;
     }
 
     function adjustLayerSource(source, layer, pixelWidth) {
@@ -1637,34 +1659,47 @@
       rebuildLayerComposite();
     }
 
+    function visibleImageLayers() {
+      return layerStack.layers.filter(layer => layer.visible && layer.image && layer.opacity > 0);
+    }
+
     function rebuildLayerComposite() {
-      const visible = layerStack.layers.filter(layer => layer.visible && layer.image);
-      const { width: displayWidth, height: displayHeight } = currentDisplaySize();
-      const height = isStandaloneSpriteMode() ? displayHeight : 200;
-      const width = isStandaloneSpriteMode() ? displayWidth : currentGraphicsMode().sourceWidth;
-      const rendered = visible.map(renderImageLayer);
-      borderSourcePixels = currentBorderLayout().enabled && rendered.length
-        ? compositeC64LayerPixels(rendered.map(layer => layer.borderSource), displayWidth, displayHeight) : null;
-      borderPalettePixels = borderSourcePixels
-        ? compositeC64LayerPixels(rendered.map(layer => layer.fullPalette), displayWidth, displayHeight) : null;
-      borderRenderLayers = borderSourcePixels ? visible.map((layer, index) => ({
-        source: rendered[index].fullPalette,
-        pattern: isTwoColorMode() ? 'off' : layer.settings.values['virtual-colors'],
-        paletteSettings: layer.settings.palette, dither: layer.settings.values.dither / 100
-      })) : [];
+      const visible = visibleImageLayers();
+      const border = currentBorderLayout();
+      const inputs = visible.map(layer => ({ source: renderImageLayerSource(layer).fullSource, opacity: layer.opacity }));
+      const blended = blendC64LayerSources(inputs);
+      const rendered = visible.map((layer, index) => materializeImageLayer(layer, blended[index], border));
+      const compose = images => images.length
+        ? compositeC64LayerPixels(images, images[0].width, images[0].height, { replace: true }) : null;
+      const fullSource = compose(blended);
+      const fullPalettes = rendered.map(layer => layer.fullPalette);
+      const fullPalette = compose(fullPalettes);
+      borderSourcePixels = border.enabled ? fullSource : null;
+      borderPalettePixels = border.enabled ? fullPalette : null;
+      const disjointLayerCoverage = border.enabled && blended.some((source, index) => source !== inputs[index].source);
+      const borderPalettes = disjointLayerCoverage ? maskC64CoveredLayerPixels(fullPalettes) : fullPalettes;
+      borderLayerOptions = {
+        disjointLayerCoverage,
+        layers: borderSourcePixels ? visible.map((layer, index) => ({
+          source: borderPalettes[index],
+          pattern: isTwoColorMode() ? 'off' : layer.settings.values['virtual-colors'],
+          paletteSettings: layer.settings.palette, dither: layer.settings.values.dither / 100
+        })) : []
+      };
       invalidateBorderColors();
-      const physicalWidth = isStandaloneSpriteMode() ? displayWidth : 320;
-      unrestrictedPixels = rendered.length ? compositeC64LayerPixels(rendered.map(layer => layer.source), physicalWidth, height) : null;
-      palettePixels = rendered.length ? (isTwoColorMode()
-        ? compositeTwoColorHires(rendered.map(layer => layer.palette), physicalWidth, height, C64_PALETTE[twoColorIndices[0]].rgb)
-        : compositeC64LayerPixels(rendered.map(layer => layer.palette), physicalWidth, height)) : null;
-      documentTargetPixels = isTwoColorMode() ? palettePixels
-        : rendered.length ? compositeC64LayerPixels(rendered.map(layer => layer.target), width, height) : null;
-      spriteSourcePixels = isSpriteMode() && rendered.length
-        ? compositeC64LayerPixels(rendered.map(layer => layer.spriteSource), 320, 200) : null;
+      unrestrictedPixels = fullSource && getImageLayerCore(fullSource, border);
+      const corePalette = fullPalette && getImageLayerCore(fullPalette, border);
+      palettePixels = isTwoColorMode() && corePalette
+        ? compositeTwoColorHires([corePalette], corePalette.width, corePalette.height, C64_PALETTE[twoColorIndices[0]].rgb)
+        : corePalette;
+      documentTargetPixels = isTwoColorMode() ? palettePixels : compose(rendered.map(layer => layer.target));
+      spriteRenderLayers = isSpriteMode() ? visible.map((layer, index) => ({
+        source: rendered[index].spriteSource, values: layer.settings.values
+      })) : [];
+      spriteSourcePixels = compose(spriteRenderLayers.map(layer => layer.source));
       fliResult = null;
       ifliResult = null;
-      const selected = renderImageLayer(layerStack.active());
+      const selected = renderImageLayerSource(layerStack.active());
       levelsControls.setSource(selected?.histogram || null);
       syncLayerInfo();
       layerPanel.render();
@@ -1673,10 +1708,9 @@
 
     function getDocumentSpriteOverlay() {
       const colorIndex = spriteControls.getState().colorIndex;
-      const layers = layerStack.layers.filter(layer => layer.visible && layer.image).map(layer => {
-        const source = renderImageLayer(layer).spriteSource;
+      const layers = spriteRenderLayers.map(({ source, values }) => {
         const { spriteMask: mask } = createC64SpriteLayer(source, C64_PALETTE, colorIndex,
-          layer.settings.values['sprite-match'] / 100, layer.settings.values['sprite-dither'] / 100,
+          values['sprite-match'] / 100, values['sprite-dither'] / 100,
           isFliSpriteMode() ? C64_PALETTE[backgroundColorIndex].rgb : null);
         return { source, mask };
       });
@@ -2096,7 +2130,7 @@
       const pafli = isPafliMode();
       const name = mode.label;
       const restricted = activeMode === 'restricted';
-      const visibleLayers = layerStack.layers.filter(layer => layer.visible && layer.image);
+      const visibleLayers = visibleImageLayers();
       const singleSettings = visibleLayers[0]?.settings || layerStack.layers.find(layer => layer.settings)?.settings;
       const virtualImagePalette = !twoColor && singleSettings && singleSettings.values['virtual-colors'] !== 'off';
       const paletteDescription = twoColor ? '2 image colors' : visibleLayers.length > 1 ? 'Per-layer palettes' : virtualImagePalette
