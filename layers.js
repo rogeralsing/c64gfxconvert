@@ -1,20 +1,23 @@
-/** Layers are stored bottom to top. Image settings and tile markers belong to each layer. */
+/** Layers are stored bottom to top and own their editable settings or pixels. */
 function createC64LayerStack(defaultSettings) {
+  const typeNames = { image: 'Layer', drawing: 'Drawing', 'tile-markers': 'Tile markers' };
   let nextId = 1;
   const layers = [];
   let selectedId;
   const copy = settings => structuredClone(settings);
   const active = () => layers.find(layer => layer.id === selectedId);
   function create({ type = 'image', name, autoName = !name, image = null, fileName = '', sourceDataUrl = '',
-    visible = true, opacity = 1, settings = defaultSettings, markers } = {}) {
-    if (!['image', 'tile-markers'].includes(type)) throw new Error('Unknown layer type.');
-    const tileMarkers = type === 'tile-markers';
+    visible = true, opacity = 1, settings = defaultSettings, markers, drawing } = {}) {
+    if (!Object.hasOwn(typeNames, type)) throw new Error('Unknown layer type.');
+    const id = nextId++;
+    const imageLayer = type === 'image';
     return {
-      id: nextId++, type, name: name || `${tileMarkers ? 'Tile markers' : 'Layer'} ${nextId - 1}`, autoName,
-      image: tileMarkers ? null : image, fileName: tileMarkers ? '' : fileName,
-      sourceDataUrl: tileMarkers ? '' : sourceDataUrl, visible,
-      settings: tileMarkers ? null : copy(settings),
-      ...(tileMarkers ? { markers: copy(markers ?? { color: '#ffcc00', tiles: Array(1000).fill(0) }) } : { opacity }),
+      id, type, name: name || `${typeNames[type]} ${id}`, autoName,
+      image: imageLayer ? image : null, fileName: imageLayer ? fileName : '',
+      sourceDataUrl: imageLayer ? sourceDataUrl : '', visible,
+      settings: imageLayer ? copy(settings) : null,
+      ...(type === 'tile-markers' ? { markers: copy(markers ?? { color: '#ffcc00', tiles: Array(1000).fill(0) }) } : { opacity }),
+      ...(type === 'drawing' ? { drawing: createC64Drawing(drawing) } : {}),
       cache: null, loadRequest: 0
     };
   }
@@ -38,7 +41,7 @@ function createC64LayerStack(defaultSettings) {
       const layer = active();
       const result = add({ type: layer.type, name: `${layer.name} copy`, image: layer.image,
         fileName: layer.fileName, sourceDataUrl: layer.sourceDataUrl, settings: layer.settings, opacity: layer.opacity,
-        markers: layer.markers });
+        markers: layer.markers, drawing: layer.drawing });
       result.visible = layer.visible;
       return result;
     },
@@ -57,7 +60,7 @@ function createC64LayerStack(defaultSettings) {
     },
     updateSettings(settings) {
       const layer = active();
-      if (layer.type === 'tile-markers') return false;
+      if (layer.type !== 'image') return false;
       if (JSON.stringify(layer.settings) === JSON.stringify(settings)) return false;
       layer.settings = copy(settings);
       layer.cache = null;

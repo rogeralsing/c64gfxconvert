@@ -374,6 +374,13 @@ Click **Apply crop** to keep the visible area, or **Cancel** to discard edits.
 original source and its placement, reveal lower layers outside the mask, and remain editable in
 saved projects. Duplicated layers have independent crop masks.
 
+Click **Draw** in **Layers** to add a transparent drawing layer. Use **Pencil**
+with a C64 or virtual color swatch, and **Eraser** to reveal the layers below.
+The drawing grid follows the bitmap format. Multicolor Bitmap and FLI use
+160 × 200. Hires and interlaced formats use a 320 × 200 source grid. Virtual
+brushes resolve to the selected pattern on that grid before hardware fitting.
+Drawings stay editable in saved projects.
+
 Visible layers combine into one image before the final C64 tile restrictions
 are applied. The preview and native export use that same fitted result.
 

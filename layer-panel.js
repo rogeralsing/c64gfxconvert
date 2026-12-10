@@ -29,7 +29,7 @@ function createC64LayerPanel({ root, stack, onSelect, onAction, onRename, onOpac
   function render() {
     list.replaceChildren();
     const selected = stack.active();
-    opacityControl.hidden = selected.type !== 'image';
+    opacityControl.hidden = selected.type === 'tile-markers';
     opacity.value = Math.round((selected.opacity ?? 1) * 100);
     updateOpacityValue();
     root.querySelector('#layer-count').textContent = stack.layers.length;

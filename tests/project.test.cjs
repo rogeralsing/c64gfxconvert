@@ -7,6 +7,7 @@ const { createContext } = require('./fixtures/sprite-images.cjs');
 
 const context = vm.createContext({});
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../source-crop.js'), 'utf8'), context);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../drawing-layer.js'), 'utf8'), context);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../project.js'), 'utf8'), context);
 const codecOptions = {
   modeIds: ['fli', 'afli-sprites', 'hires-2color', 'sprites', 'sprites-hires', 'charset'],
@@ -91,6 +92,56 @@ test('mixed projects preserve marker colors, binary tiles, visibility, and activ
   assert.equal(codec.parse(JSON.stringify(project)).layers[0].opacity, 1);
   restored.layers[2].markers.tiles[41] = 0;
   assert.equal(saved.layers[2].markers.tiles[41], 1);
+});
+
+function drawingLayer() {
+  const pixels = Array(320 * 200).fill(0);
+  pixels[320 * 80 + 120] = 16;
+  pixels[320 * 81 + 121] = 18;
+  pixels[320 * 199 + 319] = 282;
+  return { type: 'drawing', name: 'Highlights', autoName: false, visible: false, opacity: 0.41,
+    source: null, settings: null, drawing: { pattern: 'lines', pixels } };
+}
+
+const drawingCodec = context.createC64ProjectCodec({ ...codecOptions, virtualPalettes: {
+  computed: codecOptions.virtualPalette,
+  talent: [{ index: 9, brightnessBands: [1, 2] }]
+} });
+
+test('project round-trip preserves drawn colors, transparent pixels, layer order, and opacity', () => {
+  const project = fixture();
+  project.layers.splice(1, 0, drawingLayer());
+  const saved = drawingCodec.stringify(project);
+  const restored = drawingCodec.parse(saved);
+  assert.equal(restored.activeLayer, 1);
+  assert.deepEqual(Array.from(restored.layers, layer => layer.name), ['Hidden source', 'Highlights', 'Empty layer']);
+  const drawing = restored.layers[1];
+  assert.equal(drawing.type, 'drawing');
+  assert.equal(drawing.visible, false);
+  assert.equal(drawing.opacity, 0.41);
+  assert.equal(drawing.source, null);
+  assert.equal(drawing.settings, null);
+  assert.equal(drawing.drawing.pattern, 'lines');
+  assert.deepEqual(Array.from(drawing.drawing.pixels), project.layers[1].drawing.pixels);
+});
+
+test('project import rejects invalid drawing rasters and color codes outside their catalog', () => {
+  for (const change of [
+    layer => { layer.drawing.pattern = 'off'; },
+    layer => { layer.drawing.pixels.pop(); },
+    layer => { layer.drawing.pixels = {}; },
+    ...[-1, 1.5, '1', null, 26, 272, 274, 528].map(code =>
+      layer => { layer.drawing.pixels[0] = code; }),
+    layer => { layer.opacity = -0.5; },
+    layer => { layer.source = source; },
+    layer => { layer.settings = fixture().layers[0].settings; }
+  ]) {
+    const project = fixture();
+    const layer = drawingLayer();
+    change(layer);
+    project.layers[1] = layer;
+    assert.throws(() => drawingCodec.parse(JSON.stringify(project)), /Invalid C64 project: layer 2 (?:drawing|opacity)/);
+  }
 });
 
 test('project import rejects invalid marker maps and unknown layer types', () => {

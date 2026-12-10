@@ -131,10 +131,11 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
 .layer-select { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; padding: 8px 12px 8px 0; border: 0; background: transparent; text-align: left; font-size: 11px; }
 .layer-select > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .layer-thumbnail { flex: none; width: 51px; height: 32px; border: 1px solid #666; background-size: 8px 8px; }
-.layer-actions { display: flex; align-items: center; gap: 5px; padding: 8px 12px; border-top: 1px solid #111; background: #292929; }
-.layer-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 27px; min-height: 27px; padding: 5px; border: 1px solid transparent; border-radius: 3px; background: transparent; color: #ccc; font-size: 11px; }
-.layer-actions button:first-child { padding-inline: 8px; border-color: #555; background: #333; }
+.layer-actions { display: flex; align-items: center; gap: 3px; padding: 8px 7px; border-top: 1px solid #111; background: #292929; }
+.layer-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 27px; min-height: 27px; padding: 5px 4px; border: 1px solid transparent; border-radius: 3px; background: transparent; color: #ccc; font-size: 11px; }
+.layer-actions button:first-child { padding-inline: 5px; border-color: #555; background: #333; }
 .layer-actions button:hover { background: #444; }
+.layer-actions [data-layer-action="add-markers"] svg { display: none; }
 .layer-actions svg, .layer-visibility svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .layer-actions-spacer { flex: 1; }
 .layer-properties-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-bottom: 1px solid #161616; background: #252525; color: #aaa; font-size: 11px; }
@@ -142,6 +143,16 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
 .layer-rename { align-self: center; min-width: 0; width: calc(100% - 48px); margin: 8px; padding: 6px 8px; border: 1px solid var(--accent); border-radius: 3px; background: #222; color: #fff; font-size: 11px; }
 .preview[data-can-pan="false"] #canvas { cursor: default; }
 .preview[data-can-mark="true"] #canvas { cursor: crosshair; touch-action: none; }
+.preview #canvas.is-drawing-enabled { cursor: crosshair; touch-action: none; }
+#drawing-resolution { margin-left: auto; color: var(--muted); font-size: 11px; }
+.drawing-controls { display: grid; gap: 12px; }
+.drawing-tools { display: flex; gap: 5px; }
+.drawing-tools button { flex: 1; min-height: 28px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 4px; background: #303030; font-size: 11px; }
+.drawing-tools button:hover { background: #414141; }
+.drawing-tools button[aria-pressed="true"] { border-color: var(--accent); background: #354355; }
+.drawing-virtual-colors > summary { color: #ddd; font-size: 11px; cursor: pointer; }
+.drawing-virtual-colors > .palette-swatches { max-height: 166px; margin: 8px 0; overflow-y: auto; overscroll-behavior: contain; }
+
 #tile-marker-color { width: 56px; height: 32px; padding: 3px; border: 1px solid #5b5b5b; border-radius: 4px; background: #363636; cursor: pointer; }
 .mode-select { width: 100%; min-height: 30px; padding: 5px 9px; border: 1px solid #5b5b5b; border-radius: 4px; background: #363636; font-size: 12px; }
 #sprite-grid-settings :is(.control-label, legend, .background-value, .mode-select) { font-size: 14px; }
@@ -309,6 +320,9 @@ footer { display: flex; align-items: center; justify-content: space-between; gap
   .preview-actions { margin-left: 12px; }
   .screen-border { padding: 28px; }
   .brand strong { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  .layer-actions [data-layer-action="add"] svg { display: none; }
 }
 @media (max-width: 760px) {
   body { height: auto; min-height: 100dvh; overflow: auto; }

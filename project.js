@@ -1,6 +1,6 @@
 const C64_TALENT_PATTERN_VERSION = 2;
 
-/** Versioned JSON projects contain source images and settings, never render caches. */
+/** Versioned JSON projects preserve source images, drawings, and settings. */
 function createC64ProjectCodec({ modeIds, controls, virtualPalette, virtualPalettes, virtualColorIndices,
     legacyTalentPalette, resolveVirtualPalettes }) {
   const invalid = detail => { throw new Error(`Invalid C64 project: ${detail}.`); };
@@ -85,11 +85,12 @@ function createC64ProjectCodec({ modeIds, controls, virtualPalette, virtualPalet
     if (!Array.isArray(layers) || !layers.length || !integer(activeLayer, 0, layers.length - 1)) {
       invalid('missing layers or active layer');
     }
+    let drawingVirtualCodes;
     const restored = layers.map((layer, index) => {
       const label = `layer ${index + 1}`;
       if (!object(layer) || typeof layer.name !== 'string' || !layer.name.trim() ||
           typeof layer.visible !== 'boolean' || typeof layer.autoName !== 'boolean') invalid(label);
-      if (layer.type !== undefined && !['image', 'tile-markers'].includes(layer.type)) invalid(`${label} type`);
+      if (layer.type !== undefined && !['image', 'tile-markers', 'drawing'].includes(layer.type)) invalid(`${label} type`);
       if (layer.type === 'tile-markers') {
         const { markers } = layer;
         if (!object(markers) || typeof markers.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(markers.color) ||
@@ -103,6 +104,23 @@ function createC64ProjectCodec({ modeIds, controls, virtualPalette, virtualPalet
       }
       const { source, settings, opacity = 1 } = layer;
       if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) invalid(`${label} opacity`);
+      if (layer.type === 'drawing') {
+        const { drawing } = layer;
+        if (!object(drawing) || !['checkers', 'lines'].includes(drawing.pattern) ||
+            !Array.isArray(drawing.pixels) || drawing.pixels.length !== C64_DRAWING_WIDTH * C64_DRAWING_HEIGHT ||
+            source != null || settings != null) invalid(`${label} drawing`);
+        drawingVirtualCodes ??= new Set([
+          ...documentCatalogs.computed.map(color => getC64DrawingColorCode(color.index, 'computed')),
+          ...documentCatalogs.talent.map(color => getC64DrawingColorCode(color.index, 'talent'))
+        ]);
+        if (drawing.pixels.some(value => !integer(value, 0, 16) && !drawingVirtualCodes.has(value))) {
+          invalid(`${label} drawing color`);
+        }
+        return {
+          type: 'drawing', name: layer.name, autoName: layer.autoName, visible: layer.visible, opacity,
+          source: null, settings: null, drawing: { pattern: drawing.pattern, pixels: [...drawing.pixels] }
+        };
+      }
       if (source !== null && (!object(source) || typeof source.fileName !== 'string' || !source.fileName ||
           typeof source.dataUrl !== 'string' ||
           !/^data:(?:image\/[a-z0-9.+-]+|application\/octet-stream);base64,[A-Za-z0-9+/]+={0,2}$/.test(source.dataUrl))) {
