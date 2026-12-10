@@ -1,7 +1,19 @@
 /** Compact layer stack chrome; the converter owns selection and image processing. */
-function createC64LayerPanel({ root, stack, onSelect, onAction, onRename }) {
+function createC64LayerPanel({ root, stack, onSelect, onAction, onRename, onOpacityChange }) {
   const list = root.querySelector('#layer-list');
   const document = root.ownerDocument;
+  const opacityControl = root.querySelector('.layer-opacity');
+  const opacity = opacityControl.querySelector('input');
+  const opacityValue = opacityControl.querySelector('output');
+  function updateOpacityValue() {
+    const percent = `${opacity.value}%`;
+    opacityValue.value = percent;
+    opacity.setAttribute('aria-valuetext', percent);
+  }
+  opacity.addEventListener('input', () => {
+    updateOpacityValue();
+    onOpacityChange(stack.active().id, opacity.valueAsNumber / 100);
+  });
   const icon = (name, size = 16) => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
@@ -17,6 +29,9 @@ function createC64LayerPanel({ root, stack, onSelect, onAction, onRename }) {
   function render() {
     list.replaceChildren();
     const selected = stack.active();
+    opacityControl.hidden = selected.type !== 'image';
+    opacity.value = Math.round((selected.opacity ?? 1) * 100);
+    updateOpacityValue();
     root.querySelector('#layer-count').textContent = stack.layers.length;
     for (const layer of [...stack.layers].reverse()) {
       const row = document.createElement('div');

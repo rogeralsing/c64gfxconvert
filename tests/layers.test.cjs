@@ -19,7 +19,8 @@ class ImageData {
 }
 const context = vm.createContext({ ImageData, Uint8Array, Uint8ClampedArray, structuredClone });
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../layers.js'), 'utf8'), context);
-const { createC64LayerStack, compositeC64LayerPixels, compositeC64LayerSprites, compositeC64LayerDither } = context;
+const { createC64LayerStack, blendC64LayerSources, compositeC64LayerPixels, compositeC64LayerSprites,
+  compositeC64LayerDither, maskC64CoveredLayerPixels } = context;
 const image = colors => new ImageData(Uint8ClampedArray.from(colors.flat()), colors.length, 1);
 
 test('new and duplicated layers own independent settings while reusing the immutable image', () => {
@@ -27,10 +28,15 @@ test('new and duplicated layers own independent settings while reusing the immut
   const stack = createC64LayerStack(defaults);
   const first = stack.active();
   first.image = { naturalWidth: 320, naturalHeight: 200 };
+  assert.equal(first.opacity, 1);
+  first.opacity = 0.4;
   stack.updateSettings({ values: { brightness: 30 }, palette: { excludedIndices: [2, 3] } });
   first.cache = { source: 'cached' };
   const copy = stack.duplicate();
   assert.equal(copy.image, first.image);
+  assert.equal(copy.opacity, 0.4);
+  copy.opacity = 0;
+  assert.equal(first.opacity, 0.4);
   assert.equal(copy.cache, null);
   copy.settings.palette.excludedIndices.push(4);
   copy.settings.values.brightness = -20;
@@ -128,6 +134,26 @@ test('composition obeys paint order and straight alpha without modifying source 
   assert.deepEqual(Array.from(reversed.data.subarray(0, 4)), [0, 0, 255, 255]);
 });
 
+test('layer opacity blends against the accumulated source and keeps uncovered pixels separate', () => {
+  const bottom = image([[0, 0, 255, 255], [0, 0, 255, 128], [0, 0, 255, 255]]);
+  const middle = image([[255, 0, 0, 255], [255, 0, 0, 128], [255, 0, 0, 0]]);
+  const top = image([[0, 255, 0, 255], [0, 255, 0, 0], [0, 255, 0, 255]]);
+  const [base, blendedMiddle, blendedTop] = blendC64LayerSources([
+    { source: bottom, opacity: 1 }, { source: middle, opacity: 0.5 }, { source: top, opacity: 0.5 }
+  ]);
+  assert.deepEqual(Array.from(blendedMiddle.data), [128, 0, 128, 255, 102, 0, 153, 160, 255, 0, 0, 0]);
+  assert.deepEqual(Array.from(blendedTop.data), [64, 128, 64, 255, 0, 255, 0, 0, 0, 128, 128, 255]);
+  const scene = compositeC64LayerPixels([base, blendedMiddle, blendedTop], 3, 1, { replace: true });
+  assert.deepEqual(Array.from(scene.data), [64, 128, 64, 255, 102, 0, 153, 160, 0, 128, 128, 255]);
+  assert.deepEqual(Array.from(middle.data), [255, 0, 0, 255, 255, 0, 0, 128, 255, 0, 0, 0]);
+
+  const exposed = maskC64CoveredLayerPixels([base, blendedMiddle, blendedTop]);
+  assert.deepEqual(Array.from(exposed, layer => [layer.data[3], layer.data[7], layer.data[11]]), [
+    [0, 0, 0], [0, 160, 0], [255, 0, 255]
+  ]);
+  assert.equal(base.data[3], 255);
+});
+
 test('single-layer and empty composites preserve hidden RGB, transparency, and dimensions', () => {
   const original = image([[11, 22, 33, 0], [44, 55, 66, 127]]);
   const result = compositeC64LayerPixels([original], 2, 1);
@@ -150,7 +176,7 @@ test('dither strength follows visible layer coverage, including transparent hole
   assert.deepEqual(Array.from(reversed), [1, 1, 1, 0]);
 });
 
-test('foreground image coverage occludes lower sprite masks while transparent holes expose them', () => {
+test('materialized foreground pixels own the sprite mask while transparent holes expose lower masks', () => {
   const lower = new ImageData(320, 200);
   const upper = new ImageData(320, 200);
   const lowerMask = new Uint8Array(64000);
@@ -163,9 +189,9 @@ test('foreground image coverage occludes lower sprite masks while transparent ho
   upper.data[116 * 4 + 3] = 255;
   upperMask[116] = 1;
   const result = compositeC64LayerSprites([{ source: lower, mask: lowerMask }, { source: upper, mask: upperMask }], 1, [255, 255, 255]);
-  assert.deepEqual(Array.from(result.spriteMask.subarray(112, 117)), [0, 1, 0, 1, 1]);
-  assert.equal(result.spritePixelCount, 3);
-  assert.deepEqual(Array.from(result.spritePixels.data.subarray(113 * 4, 114 * 4)), [255, 255, 255, 255]);
+  assert.deepEqual(Array.from(result.spriteMask.subarray(112, 117)), [0, 0, 0, 1, 1]);
+  assert.equal(result.spritePixelCount, 2);
+  assert.deepEqual(Array.from(result.spritePixels.data.subarray(115 * 4, 116 * 4)), [255, 255, 255, 255]);
   assert.deepEqual(Array.from(lowerMask.subarray(112, 116)), [1, 1, 1, 1]);
   const single = compositeC64LayerSprites([{ source: upper, mask: upperMask }], 1, [255, 255, 255]);
   assert.deepEqual(single.spriteMask, upperMask);

@@ -1,7 +1,7 @@
 /** Search sprite palettes and normal-width placement off the editor's main thread. */
 importScripts('./color-math.js?v=1', './ifli.js?v=talent-shadow-patterns',
   './talent-mapping.js?v=talent-shadow-patterns', './virtual-color-mapping.js?v=1',
-  './layers.js?v=tile-markers', './border-sprites.js?v=normal-placement',
+  './layers.js?v=layer-opacity', './border-sprites.js?v=layer-opacity',
   './border-color-optimizer.js?v=normal-placement');
 
 self.onmessage = event => {

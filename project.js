@@ -101,7 +101,8 @@ function createC64ProjectCodec({ modeIds, controls, virtualPalette, virtualPalet
           source: null, settings: null, markers: { color: markers.color, tiles: [...markers.tiles] }
         };
       }
-      const { source, settings } = layer;
+      const { source, settings, opacity = 1 } = layer;
+      if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) invalid(`${label} opacity`);
       if (source !== null && (!object(source) || typeof source.fileName !== 'string' || !source.fileName ||
           typeof source.dataUrl !== 'string' ||
           !/^data:(?:image\/[a-z0-9.+-]+|application\/octet-stream);base64,[A-Za-z0-9+/]+={0,2}$/.test(source.dataUrl))) {
@@ -179,7 +180,7 @@ function createC64ProjectCodec({ modeIds, controls, virtualPalette, virtualPalet
       }
       return {
         ...(layer.type === undefined ? {} : { type: 'image' }),
-        name: layer.name, autoName: layer.autoName, visible: layer.visible,
+        name: layer.name, autoName: layer.autoName, visible: layer.visible, opacity,
         source: source && { fileName: source.fileName, dataUrl: source.dataUrl },
         settings: { values, curvePoints: curvePoints.map(point => ({ input: point.input, output: point.output })), crop,
           palette: { minLevel, maxLevel, ...lightnessLimits, excludedIndices: [...excluded] } }

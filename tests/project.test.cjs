@@ -47,8 +47,11 @@ const fixture = () => ({
   ]
 });
 
-test('project JSON preserves embedded sources, shared settings, and distinct ordered layer settings', () => {
-  const saved = JSON.parse(codec.stringify(fixture()));
+test('project JSON preserves embedded sources, shared settings, opacity, and distinct ordered layer settings', () => {
+  const project = fixture();
+  project.layers[0].opacity = 0.37;
+  project.layers[1].opacity = 0;
+  const saved = JSON.parse(codec.stringify(project));
   assert.equal(saved.app, 'c64gfxconvert');
   assert.equal(saved.version, 1);
   assert.deepEqual(saved.image, { graphicsMode: 'afli-sprites', backgroundColorIndex: 9, spriteColorIndex: 7 });
@@ -57,12 +60,16 @@ test('project JSON preserves embedded sources, shared settings, and distinct ord
   assert.deepEqual(saved.layers.map(layer => layer.name), ['Hidden source', 'Empty layer']);
   assert.deepEqual(saved.layers[0].source, source);
   assert.equal(saved.layers[0].visible, false);
+  assert.equal(saved.layers[0].opacity, 0.37);
   assert.equal(saved.layers[0].settings.values.brightness, 37);
   assert.deepEqual(saved.layers[0].settings.palette, { minLevel: 1, maxLevel: 2, excludedIndices: [0, 1] });
   assert.equal(saved.layers[1].source, null);
   assert.equal(saved.layers[1].autoName, true);
+  assert.equal(saved.layers[1].opacity, 0);
   assert.equal(saved.layers[1].settings.values.brightness, -18);
-  const loaded = codec.parse(JSON.stringify(fixture()));
+  const loaded = codec.parse(JSON.stringify(saved));
+  assert.equal(loaded.layers[0].opacity, 0.37);
+  assert.equal(loaded.layers[1].opacity, 0);
   loaded.layers[0].settings.values.brightness = 100;
   assert.equal(loaded.layers[1].settings.values.brightness, -18);
 });
@@ -81,6 +88,7 @@ test('mixed projects preserve marker colors, binary tiles, visibility, and activ
   assert.equal(saved.layers[0].settings.values.brightness, 37);
   assert.equal(saved.activeLayer, 2);
   const restored = codec.parse(JSON.stringify(saved));
+  assert.equal(codec.parse(JSON.stringify(project)).layers[0].opacity, 1);
   restored.layers[2].markers.tiles[41] = 0;
   assert.equal(saved.layers[2].markers.tiles[41], 1);
 });
@@ -182,6 +190,8 @@ test('project import rejects unsupported documents and unusable settings before 
     project => { project.layers = []; },
     project => { project.activeLayer = 2; },
     project => { project.layers[0].visible = 'false'; },
+    ...[null, -0.01, 1.01, '0.5', false].map(opacity =>
+      project => { project.layers[0].opacity = opacity; }),
     project => { project.layers[0].source = { fileName: 'photo.png', dataUrl: 'https://example.com/photo.png' }; },
     project => { project.layers[0].settings.values.brightness = 301; },
     project => { project.layers[0].settings.values.brightness = 0.5; },
