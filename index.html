@@ -7,7 +7,7 @@
   <meta name="description" content="A local image editing workspace for C64 graphics, palettes, and native exports.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%225%22%20fill%3D%22%23112a3c%22%2F%3E%3Ctext%20x%3D%2216%22%20y%3D%2223%22%20text-anchor%3D%22middle%22%20font-family%3D%22monospace%22%20font-size%3D%2223%22%20fill%3D%22%2377c6ff%22%3E64%3C%2Ftext%3E%3C%2Fsvg%3E">
   <title>C64 Studio — Image workspace</title>
-  <link rel="stylesheet" href="./editor.css?v=drawing-layers">
+  <link rel="stylesheet" href="./editor.css?v=drawing-zoom">
 </head>
 <body>
   <svg class="sr-only" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -20,6 +20,8 @@
       <symbol id="icon-crop" viewBox="0 0 24 24"><path d="M6 3v15h15M3 6h15v15M9 3v3M21 15h-3"/></symbol>
       <symbol id="icon-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M15 4v16"/></symbol>
       <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="icon-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+      <symbol id="icon-hand" viewBox="0 0 24 24"><path d="M7 12V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v6a7 7 0 0 1-7 7h-1c-2.2 0-3.7-1.1-4.9-3L3.5 14a1.5 1.5 0 0 1 2.4-1.8L7 14"/></symbol>
       <symbol id="icon-pencil" viewBox="0 0 24 24"><path d="m4 16 11-11 4 4L8 20H4v-4Zm9-9 4 4"/></symbol>
       <symbol id="icon-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="1"/><path d="M16 8V3H3v13h5"/></symbol>
       <symbol id="icon-up" viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></symbol>
@@ -88,17 +90,34 @@
             </div>
             <div id="preview-panel" class="preview-panel" role="tabpanel" aria-labelledby="tab-unrestricted" tabindex="0">
               <div class="preview-workspace">
-              <div id="image-screen" class="screen-border">
+              <div id="image-screen" class="screen-border" tabindex="0" role="group" aria-label="Canvas viewport">
                 <div class="screen">
                   <div id="empty-state" class="empty-state">
                     <h2>No image open</h2><button class="empty-open" data-open-image type="button">Open image</button>
                   </div>
                   <canvas id="canvas" width="160" height="200" role="img" aria-label="Source image at 160 by 200 pixels with double-width pixels" hidden>Your resized image appears here.</canvas>
                   <canvas id="tile-marker-overlay" width="320" height="200" aria-hidden="true" hidden></canvas>
+                  <div id="pixel-grid" class="pixel-grid" aria-hidden="true" hidden></div>
                   <div id="tile-grid" class="tile-grid" aria-hidden="true" hidden></div>
+                  <div id="drawing-cursor" class="drawing-cursor" aria-hidden="true" hidden></div>
                 </div>
               </div>
-              <div id="image-caption" class="screen-caption"><span id="view-scale" class="view-scale" aria-label="Preview scale">Fit</span><span id="canvas-resolution">160 × 200 logical pixels</span></div>
+              <div id="image-caption" class="screen-caption">
+                <div id="canvas-viewport-controls" class="canvas-viewport-controls" role="group" aria-label="Canvas zoom and pan">
+                  <button id="zoom-hand" type="button" aria-label="Pan canvas" aria-pressed="false" title="Pan canvas (Space or middle drag)"><svg aria-hidden="true"><use href="#icon-hand"/></svg></button>
+                  <div class="zoom-steps">
+                    <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out (−)"><svg aria-hidden="true"><use href="#icon-minus"/></svg></button>
+                    <output id="view-scale" class="view-scale" aria-label="Preview scale">Fit</output>
+                    <button id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in (+)"><svg aria-hidden="true"><use href="#icon-plus"/></svg></button>
+                  </div>
+                  <button id="zoom-fit" type="button" aria-label="Fit canvas" title="Fit canvas (0)">Fit</button>
+                  <button id="zoom-actual" type="button" aria-label="Actual size" title="Actual size (1)">100%</button>
+                </div>
+                <div class="canvas-readout">
+                  <span id="drawing-position" hidden></span>
+                  <span id="canvas-resolution">160 × 200 logical pixels</span>
+                </div>
+              </div>
               </div>
               <section id="ifli-frame-views" class="ifli-frame-views" aria-labelledby="ifli-frames-heading" hidden>
                 <h3 id="ifli-frames-heading">IFLI frames</h3>
@@ -538,8 +557,8 @@
   <script src="./drawing-layer.js?v=1"></script>
   <script src="./layers.js?v=drawing-layers"></script>
   <script src="./layer-panel.js?v=drawing-layers"></script>
-  <script src="./drawing-tools.js?v=1"></script>
-  <script src="./tile-markers.js?v=border-sprites"></script>
+  <script src="./drawing-tools.js?v=zoom-cursor"></script>
+  <script src="./tile-markers.js?v=canvas-viewport"></script>
   <script src="./project.js?v=drawing-layers"></script>
   <script>
     const paletteState = createC64PaletteState('peptoette-a', 'talent');
@@ -561,8 +580,10 @@
     const projectError = document.getElementById('project-error');
     const dropZone = document.getElementById('drop-zone');
     const canvas = document.getElementById('canvas');
+    const canvasViewport = document.getElementById('image-screen');
     const tileMarkerColor = document.getElementById('tile-marker-color');
     const tileGrid = document.getElementById('tile-grid');
+    const pixelGrid = document.getElementById('pixel-grid');
     const gridToggle = document.getElementById('grid-toggle');
     const backgroundPalette = document.getElementById('background-palette');
     const backgroundColorValue = document.getElementById('background-color-value');
@@ -780,7 +801,7 @@
       }
     });
     const tileMarkerEditor = createC64TileMarkerEditor({
-      canvas, overlay: document.getElementById('tile-marker-overlay'), stack: layerStack,
+      canvas, viewport: canvasViewport, overlay: document.getElementById('tile-marker-overlay'), stack: layerStack,
       getDisplaySize: currentDisplaySize,
       onChange() {
         tileMarkerEditor.render();
@@ -789,7 +810,8 @@
     });
     const drawingSettings = document.getElementById('drawing-settings');
     const drawingTools = createC64DrawingTools({
-      root: drawingSettings, canvas, stack: layerStack, palette: C64_PALETTE,
+      root: drawingSettings, canvas, viewport: canvasViewport, stack: layerStack, palette: C64_PALETTE,
+      cursor: document.getElementById('drawing-cursor'), position: document.getElementById('drawing-position'),
       getVirtualPalette: () => IFLI_VIRTUAL_PALETTE,
       getVirtualColorMode: () => paletteState.virtualColorMode,
       getGeometry: currentDrawingGeometry,
@@ -814,6 +836,7 @@
         rebuildLayerComposite();
       }
     });
+    canvas.addEventListener('c64canvasnavigate', () => finishSourcePan());
     cropEditor = createSourceCropEditor({
       dialog: document.getElementById('source-crop-dialog'),
       onApply(crop) {
@@ -1142,8 +1165,10 @@
       layerStack.updateSettings(readLayerSettings());
       if (action === 'add') layerStack.add();
       else if (action === 'add-markers') layerStack.add({ type: 'tile-markers' });
-      else if (action === 'add-drawing' && supportsDrawingLayers()) layerStack.add({ type: 'drawing' });
-      else if (action === 'duplicate') layerStack.duplicate();
+      else if (action === 'add-drawing' && supportsDrawingLayers()) {
+        layerStack.add({ type: 'drawing' });
+        gridToggle.checked = true;
+      } else if (action === 'duplicate') layerStack.duplicate();
       else if (action === 'remove') {
         loadingLayers.delete(layerStack.active().id);
         layerStack.remove();
@@ -1158,8 +1183,11 @@
     }
 
     function updateGridVisibility() {
-      const marking = layerStack.active().type === 'tile-markers' && layerStack.active().visible;
-      tileGrid.hidden = !gridToggle.checked || (!marking && (activeMode === 'unrestricted' || !palettePixels));
+      const layer = layerStack.active();
+      const marking = layer.type === 'tile-markers' && layer.visible;
+      const drawing = layer.type === 'drawing' && supportsDrawingLayers();
+      tileGrid.hidden = !gridToggle.checked || (!marking && !drawing && (activeMode === 'unrestricted' || !palettePixels));
+      pixelGrid.hidden = !gridToggle.checked || !drawing;
     }
 
     function supportsDrawingLayers() {
@@ -2198,7 +2226,7 @@
       ifliFrameIndex = ifliNextFrameIndex;
       context.putImageData(pixelsWithBorders(ifliResult.displayFrames[ifliFrameIndex]), 0, 0);
       canvas.dataset.ifliFrame = String(ifliFrameIndex);
-      tileGrid.style.transform = layerStack.active().type !== 'tile-markers' && isPafliMode() && ifliFrameIndex === 1 ? 'translateX(1.25%)' : '';
+      tileGrid.style.transform = layerStack.active().type === 'image' && isPafliMode() && ifliFrameIndex === 1 ? 'translateX(1.25%)' : '';
       ifliNextFrameIndex = 1 - ifliFrameIndex;
       ifliAnimation = requestAnimationFrame(advanceIfliFrame);
     }
@@ -2243,7 +2271,11 @@
         ? `${border.top / display.height * 100}% ${border.right / display.width * 100}% ${border.bottom / display.height * 100}% ${border.left / display.width * 100}%` : '';
       tileGrid.style.backgroundSize = marking ? `${800 / (border.enabled ? 320 : display.width)}% ${800 / (border.enabled ? 200 : display.height)}%` : standaloneSprites
         ? `${100 / spriteConfig.columns}% ${100 / spriteConfig.rows}%` : '';
-      document.getElementById('grid-label').textContent = marking || charset ? 'Character grid' : standaloneSprites ? 'Sprite grid' : 'Tile grid';
+      const drawing = layerStack.active().type === 'drawing' && supportsDrawingLayers();
+      pixelGrid.style.inset = tileGrid.style.inset;
+      pixelGrid.style.backgroundSize = `${100 / mode.sourceWidth}% ${100 / 200}%`;
+      document.getElementById('grid-label').textContent = marking || charset || drawing ? 'Character grid'
+        : standaloneSprites ? 'Sprite grid' : 'Tile grid';
       document.querySelector('[aria-label="Palette and color settings"]').dataset.inspectorPanel = 'color-settings';
       const multicolorInterlace = isMulticolorInterlaceMode();
       const spriteMode = isSpriteMode();
@@ -2510,7 +2542,7 @@
         canvas.dataset.ifliFrame = String(ifliFrameIndex);
         startIfliAnimation();
       } else delete canvas.dataset.ifliFrame;
-      tileGrid.style.transform = !blendedPreview && layerStack.active().type !== 'tile-markers' && isPafliMode() && activeMode === 'restricted' && ifliFrameIndex === 1 ? 'translateX(1.25%)' : '';
+      tileGrid.style.transform = !blendedPreview && layerStack.active().type === 'image' && isPafliMode() && activeMode === 'restricted' && ifliFrameIndex === 1 ? 'translateX(1.25%)' : '';
     }
 
     function showPreviewPixels(pixels) {
@@ -2669,6 +2701,7 @@
       }, 'DutchBreezeRemake.json');
     }
   </script>
-  <script src="./editor-ui.js?v=palette-switch"></script>
+  <script src="./canvas-viewport.js?v=1"></script>
+  <script src="./editor-ui.js?v=drawing-zoom"></script>
 </body>
 </html>

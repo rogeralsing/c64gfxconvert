@@ -1,5 +1,5 @@
 /** Paint the active drawing layer in the document’s native bitmap grid. */
-function createC64DrawingTools({ root, canvas, stack, palette, getVirtualPalette,
+function createC64DrawingTools({ root, canvas, viewport, cursor, position, stack, palette, getVirtualPalette,
   getVirtualColorMode, getGeometry, onChange, onStrokeEnd, onPatternChange }) {
   root.innerHTML = `
     <summary><h2>Drawing</h2><span id="drawing-resolution"></span></summary>
@@ -31,6 +31,7 @@ function createC64DrawingTools({ root, canvas, stack, palette, getVirtualPalette
   let brush = getC64DrawingColorCode(nativeIndex);
   let erasing = false;
   let stroke = null;
+  let pointerPosition = null;
   let paletteKey;
   let paletteMode;
 
@@ -87,12 +88,43 @@ function createC64DrawingTools({ root, canvas, stack, palette, getVirtualPalette
   }
 
   function cellAt(event, geometry) {
+    const clip = viewport.getBoundingClientRect();
+    if (event.clientX < clip.left || event.clientX >= clip.right ||
+        event.clientY < clip.top || event.clientY >= clip.bottom) return null;
     const bounds = canvas.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return null;
     const physicalX = (event.clientX - bounds.left) * geometry.displayWidth / bounds.width - geometry.coreX;
     const y = Math.floor((event.clientY - bounds.top) * geometry.displayHeight / bounds.height - geometry.coreY);
     if (physicalX < geometry.leftInset || physicalX >= C64_DRAWING_WIDTH || y < 0 || y >= C64_DRAWING_HEIGHT) return null;
     return { x: Math.floor(physicalX * geometry.width / C64_DRAWING_WIDTH), y };
+  }
+
+  function showCursor(cell, geometry) {
+    cursor.hidden = position.hidden = !cell;
+    if (!cell) return;
+    const pixelWidth = C64_DRAWING_WIDTH / geometry.width;
+    const x = cell.x * pixelWidth;
+    cursor.style.left = `${(geometry.coreX + x) * 100 / geometry.displayWidth}%`;
+    cursor.style.top = `${(geometry.coreY + cell.y) * 100 / geometry.displayHeight}%`;
+    cursor.style.width = `${pixelWidth * 100 / geometry.displayWidth}%`;
+    cursor.style.height = `${100 / geometry.displayHeight}%`;
+    position.textContent = `Pixel ${cell.x}, ${cell.y} · Char ${Math.floor(x / 8)}, ${Math.floor(cell.y / 8)}`;
+  }
+
+  function trackPointer(event, geometry) {
+    if (!geometry) {
+      clearCursor();
+      return null;
+    }
+    pointerPosition = { clientX: event.clientX, clientY: event.clientY };
+    const cell = cellAt(pointerPosition, geometry);
+    showCursor(cell, geometry);
+    return cell;
+  }
+
+  function clearCursor() {
+    pointerPosition = null;
+    showCursor(null);
   }
 
   function finish(event) {
@@ -138,7 +170,7 @@ function createC64DrawingTools({ root, canvas, stack, palette, getVirtualPalette
     const layer = stack.active();
     if (layer.type !== 'drawing' || !layer.visible || event.button !== 0 || event.isPrimary === false || stroke) return;
     const geometry = getGeometry();
-    const cell = geometry && cellAt(event, geometry);
+    const cell = trackPointer(event, geometry);
     if (!cell) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -147,16 +179,18 @@ function createC64DrawingTools({ root, canvas, stack, palette, getVirtualPalette
     paint(cell);
   });
   function move(event) {
-    if (!stroke || event.pointerId !== stroke.pointerId) return;
-    const geometry = getGeometry();
-    if (stack.active() !== stroke.layer || !stroke.layer.visible || !geometry ||
+    if (event.isPrimary === false || (stroke && event.pointerId !== stroke.pointerId)) return;
+    const layer = stack.active();
+    const geometry = layer.type === 'drawing' && layer.visible ? getGeometry() : null;
+    const cell = trackPointer(event, geometry);
+    if (!stroke) return;
+    if (layer !== stroke.layer || !geometry ||
         Object.keys(stroke.geometry).some(key => stroke.geometry[key] !== geometry[key])) {
       finish(event);
       return;
     }
     event.preventDefault();
     event.stopImmediatePropagation();
-    const cell = cellAt(event, geometry);
     if (cell) paint(cell);
     else delete stroke.lastCell;
   }
@@ -164,14 +198,22 @@ function createC64DrawingTools({ root, canvas, stack, palette, getVirtualPalette
   canvas.addEventListener('pointerup', event => {
     move(event);
     finish(event);
+    if (event.pointerType === 'touch') clearCursor();
   });
-  canvas.addEventListener('pointercancel', finish);
+  canvas.addEventListener('pointercancel', event => {
+    finish(event);
+    clearCursor();
+  });
   canvas.addEventListener('lostpointercapture', finish);
+  canvas.addEventListener('pointerleave', clearCursor);
+  canvas.addEventListener('c64canvasnavigate', clearCursor);
 
   function render() {
     const layer = stack.active();
     const geometry = layer.type === 'drawing' ? getGeometry() : null;
     canvas.classList.toggle('is-drawing-enabled', Boolean(geometry && layer.visible));
+    if (!geometry || !layer.visible) clearCursor();
+    else showCursor(pointerPosition && cellAt(pointerPosition, geometry), geometry);
     if (stroke && (!geometry || !layer.visible || layer !== stroke.layer)) finish();
     if (layer.type !== 'drawing') return;
     pattern.value = layer.drawing.pattern;

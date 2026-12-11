@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const context = vm.createContext({});
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../tile-markers.js'), 'utf8'), context);
 
-function editorFixture(display = { width: 320, height: 200 }) {
+function editorFixture(display = { width: 320, height: 200 }, viewportBounds) {
   class Canvas extends EventTarget {
     captured = new Set();
     getBoundingClientRect() { return { left: 20, top: 10, right: 660, bottom: 410, width: 640, height: 400 }; }
@@ -21,7 +21,8 @@ function editorFixture(display = { width: 320, height: 200 }) {
   const rectangles = [];
   const overlay = { getContext: () => ({ clearRect() {}, save() {}, restore() {},
     fillRect(...rectangle) { rectangles.push(rectangle); } }) };
-  const editor = context.createC64TileMarkerEditor({ canvas, overlay, stack, getDisplaySize: () => display,
+  const viewport = viewportBounds && { getBoundingClientRect: () => viewportBounds };
+  const editor = context.createC64TileMarkerEditor({ canvas, viewport, overlay, stack, getDisplaySize: () => display,
     onChange() {} });
   function pointer(type, x, y, props = {}) {
     const event = new Event(type, { cancelable: true });
@@ -47,14 +48,17 @@ test('drag strokes fill skipped tiles and keep one on/off value when revisiting 
 });
 
 test('outside movement does not paint borders or connect a line across reentry', () => {
-  const { layer, pointer, canvas } = editorFixture();
-  pointer('pointerdown', 1, 1);
-  pointer('pointermove', -20, 25);
-  pointer('pointermove', 25, 25);
-  pointer('pointercancel', 25, 25);
-  pointer('pointermove', 80, 25);
-  assert.deepEqual(layer.markers.tiles.flatMap((value, index) => value ? [index] : []), [0, 123]);
-  assert.equal(canvas.hasPointerCapture(1), false);
+  for (const viewportBounds of [undefined, { left: 20, top: 10, right: 100, bottom: 410 }]) {
+    const { layer, pointer, canvas } = editorFixture(undefined, viewportBounds);
+    pointer('pointerdown', 1, 1);
+    // When zoomed, x = 80 still hits the canvas but lies outside the visible viewport.
+    pointer('pointermove', viewportBounds ? 80 : -20, 25);
+    pointer('pointermove', 25, 25);
+    pointer('pointercancel', 25, 25);
+    pointer('pointermove', 80, 25);
+    assert.deepEqual(layer.markers.tiles.flatMap((value, index) => value ? [index] : []), [0, 123]);
+    assert.equal(canvas.hasPointerCapture(1), false);
+  }
 });
 
 test('hidden layers, other pointers, and cancelled strokes cannot change tile annotations', () => {

@@ -91,27 +91,69 @@ main { display: flex; flex: 1; min-height: 0; }
 .grid-toggle input { width: 13px; height: 13px; margin: 0; accent-color: #4a94e3; }
 .preview-panel { flex: 1; min-height: 0; min-width: 0; outline: none; }
 .preview-workspace { display: grid; grid-template-rows: minmax(0, 1fr) auto; height: 100%; min-height: 0; min-width: 0; }
-.screen-border { display: grid; place-items: center; min-height: 0; padding: 40px; container-type: size; }
-.screen { position: relative; width: min(100cqw, var(--screen-fit-width, 160cqh)); aspect-ratio: var(--screen-aspect, 8 / 5); overflow: hidden; }
+.screen-border {
+  display: grid; place-items: center; min-height: 0; padding: 40px; container-type: size; overflow: clip;
+}
+.screen-border:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.screen {
+  position: relative; width: min(100cqw, var(--screen-fit-width, 160cqh));
+  aspect-ratio: var(--screen-aspect, 8 / 5); overflow: hidden;
+  --viewport-rule: calc(1px / var(--viewport-scale, 1));
+  transform: translate(var(--viewport-x, 0px), var(--viewport-y, 0px)) scale(var(--viewport-scale, 1));
+}
 .preview.has-image .screen { box-shadow: 0 0 0 1px #080808, 0 5px 24px #0006; }
 canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; background-color: #303030; background-image: conic-gradient(#3b3b3b 25%, transparent 0 50%, #3b3b3b 0 75%, transparent 0); background-size: 16px 16px; }
 .preview.has-image #canvas { cursor: grab; touch-action: none; }
 .preview.is-panning #canvas { cursor: grabbing; }
+#canvas { background-size: calc(16px / var(--viewport-scale, 1)) calc(16px / var(--viewport-scale, 1)); }
 #tile-marker-overlay { position: absolute; inset: 0; pointer-events: none; background: transparent; }
-.tile-grid {
+.pixel-grid, .tile-grid {
   position: absolute; inset: 0; pointer-events: none;
-  background-image: linear-gradient(to right, #ffffff4d 1px, transparent 1px), linear-gradient(to bottom, #ffffff4d 1px, transparent 1px);
+  background-image: linear-gradient(to right, var(--grid-ink) var(--viewport-rule), transparent var(--viewport-rule)),
+    linear-gradient(to bottom, var(--grid-ink) var(--viewport-rule), transparent var(--viewport-rule));
+}
+.pixel-grid { --grid-ink: #e2eff32e; }
+.tile-grid {
+  --grid-ink: #c4deefa3;
   /* 160 / 4 = 40 columns; 200 / 8 = 25 rows. Lines stay 1 CSS pixel wide. */
   /* Hires uses the same 40 × 25 grid with 8 × 8 square-pixel tiles. */
   background-size: 2.5% 4%;
 }
+.screen-border:not([data-pixel-grid="true"]) .pixel-grid { display: none; }
+.drawing-cursor {
+  position: absolute; pointer-events: none;
+  box-shadow: inset 0 0 0 var(--viewport-rule) #fff, 0 0 0 var(--viewport-rule) #101820;
+}
+.screen-border[data-pan-ready="true"] { cursor: grab; touch-action: none; }
+.screen-border[data-pan-ready="true"] #canvas { cursor: grab; }
+.screen-border[data-panning="true"], .screen-border[data-panning="true"] #canvas { cursor: grabbing; }
+.screen-border:is([data-pan-ready="true"], [data-panning="true"]) .drawing-cursor { display: none; }
 .empty-state { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; text-align: center; }
 .empty-state h2 { color: #ddd; font-size: 24px; font-weight: 400; line-height: 1.25; }
 .empty-state .empty-open { min-height: 32px; padding-inline: 20px; }
-.screen-caption { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 29px; padding: 8px 14px; border-top: 1px solid #121212; color: #aaa; font-size: 11px; background: #222; }
+.screen-caption {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 38px; padding: 5px 14px;
+  border-top: 1px solid #121212; color: #aaa; font-size: 11px; background: #222;
+}
+.canvas-viewport-controls, .zoom-steps, .canvas-readout { display: flex; align-items: center; }
+.canvas-viewport-controls { gap: 5px; flex: none; }
+.canvas-viewport-controls button {
+  display: grid; place-items: center; min-width: 27px; min-height: 26px; padding: 2px 6px;
+  border: 1px solid #454545; border-radius: 4px; background: #2b2b2b; color: #ddd; font-size: 11px;
+}
+.canvas-viewport-controls button:enabled:hover { background: #383838; }
+.canvas-viewport-controls button[aria-pressed="true"] { border-color: var(--accent); background: #354355; }
+.canvas-viewport-controls svg {
+  width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round;
+}
+.zoom-steps { border: 1px solid #454545; border-radius: 4px; background: #1c1c1c; }
+.zoom-steps button { border: 0; border-radius: 3px; }
+.canvas-readout { min-width: 0; gap: 6px 12px; justify-content: space-between; white-space: nowrap; }
+#canvas-resolution { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#drawing-position { flex: none; color: #c4d2e0; font-variant-numeric: tabular-nums; }
 .canvas-caption-label { display: flex; align-items: center; gap: 8px; }
 .canvas-caption-label svg { color: #888; }
-.view-scale { font-variant-numeric: tabular-nums; }
+.view-scale { min-width: 49px; padding-inline: 5px; color: #ddd; text-align: center; font-variant-numeric: tabular-nums; }
 .config-sidebar { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #5a5a5a #292929; border-left: 1px solid #111; background: var(--panel); }
 .inspector-heading { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 7px; min-height: 37px; padding: 8px 14px; border-bottom: 1px solid #151515; background: #303030; font-weight: 600; }
 .inspector-heading svg { margin-left: auto; color: #b0b0b0; }
@@ -321,6 +363,10 @@ footer { display: flex; align-items: center; justify-content: space-between; gap
   .screen-border { padding: 28px; }
   .brand strong { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+@media (max-width: 1050px) {
+  .screen-caption { flex-wrap: wrap; }
+  .canvas-readout { flex: 1 0 100%; }
+}
 @media (min-width: 761px) and (max-width: 1100px) {
   .layer-actions [data-layer-action="add"] svg { display: none; }
 }
@@ -352,6 +398,7 @@ footer { display: flex; align-items: center; justify-content: space-between; gap
 }
 @media (pointer: coarse) {
   .tool-button { min-height: 40px; }
+  .canvas-viewport-controls button { min-width: 31px; min-height: 30px; }
   .image-slider { height: 30px; }
   .mode-select { min-height: 36px; }
   .grid-toggle { min-height: 32px; }
