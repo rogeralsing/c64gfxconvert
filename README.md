@@ -381,6 +381,12 @@ The drawing grid follows the bitmap format. Multicolor Bitmap and FLI use
 brushes resolve to the selected pattern on that grid before hardware fitting.
 Drawings stay editable in saved projects.
 
+Use **Fit**, **100%**, and step zoom below the canvas. Scroll over the
+canvas to zoom around the pointer. Hold **Space** and drag, use the middle
+mouse button, or select **Pan canvas** to move around. The **Character grid**
+marks 8 × 8 physical pixels, or 4 × 8 logical pixels in wide modes. At higher
+zoom, a finer pixel grid and brush outline show exactly where the pencil lands.
+
 Visible layers combine into one image before the final C64 tile restrictions
 are applied. The preview and native export use that same fitted result.
 

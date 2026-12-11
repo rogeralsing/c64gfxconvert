@@ -31,17 +31,13 @@
     if (!sourceError.hidden) document.querySelector('[data-inspector-panel="source-settings"]').click();
   }).observe(sourceError, { attributes: true, attributeFilter: ['hidden'] });
 
-  const screen = document.querySelector('.screen');
-  const scale = document.getElementById('view-scale');
-  const syncScale = () => {
-    scale.textContent = document.getElementById('preview').classList.contains('has-image')
-      ? `${Math.round(screen.getBoundingClientRect().width / Number(screen.dataset.displayWidth || 320) * 100)}%` : 'Fit';
-  };
-  new MutationObserver(syncScale).observe(document.getElementById('preview'), { attributes: true, attributeFilter: ['class'] });
-  syncScale();
-
-  new ResizeObserver(syncScale).observe(screen);
-  new MutationObserver(syncScale).observe(screen, { attributes: true, attributeFilter: ['data-display-width'] });
+  const stage = document.getElementById('image-screen');
+  const canvas = document.getElementById('canvas');
+  createC64CanvasViewport({
+    stage, screen: stage.querySelector('.screen'), canvas,
+    controls: document.getElementById('canvas-viewport-controls'),
+    onNavigate: () => canvas.dispatchEvent(new Event('c64canvasnavigate'))
+  });
 
   const reference = document.getElementById('palette-reference');
   const swatches = reference.querySelector('.palette-reference-swatches');

@@ -1,5 +1,5 @@
 /** Screen annotations stay separate from the image pixels used for conversion and export. */
-function createC64TileMarkerEditor({ canvas, overlay, stack, getDisplaySize, onChange }) {
+function createC64TileMarkerEditor({ canvas, viewport = canvas, overlay, stack, getDisplaySize, onChange }) {
   const columns = 40;
   const rows = 25;
   const tileSize = 8;
@@ -27,8 +27,10 @@ function createC64TileMarkerEditor({ canvas, overlay, stack, getDisplaySize, onC
 
   function cellAt(event) {
     const bounds = canvas.getBoundingClientRect();
-    if (!bounds.width || !bounds.height || event.clientX < bounds.left || event.clientY < bounds.top ||
-        event.clientX >= bounds.right || event.clientY >= bounds.bottom) return null;
+    const clip = viewport === canvas ? bounds : viewport.getBoundingClientRect();
+    if (!bounds.width || !bounds.height || event.clientX < Math.max(bounds.left, clip.left) ||
+        event.clientY < Math.max(bounds.top, clip.top) || event.clientX >= Math.min(bounds.right, clip.right) ||
+        event.clientY >= Math.min(bounds.bottom, clip.bottom)) return null;
     const { width, height, coreX = 0, coreY = 0 } = getDisplaySize();
     const x = Math.floor(((event.clientX - bounds.left) * width / bounds.width - coreX) / tileSize);
     const y = Math.floor(((event.clientY - bounds.top) * height / bounds.height - coreY) / tileSize);
